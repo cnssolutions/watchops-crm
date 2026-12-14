@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { jsonError, requireBearer } from "@/lib/worker-api.server";
 
-export const Route = createFileRoute("/api/worker/sends/pending")({
+export const Route = createFileRoute("/api/public-routes/worker/sends/pending")({
   server: {
     handlers: {
       GET: async ({ request, context }) => {

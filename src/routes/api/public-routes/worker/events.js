@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { jsonError, readJson, secret, verifySignature, WORKER_ACTOR } from "@/lib/worker-api.server";
+import { jsonError, readJson, requireBearer, WORKER_ACTOR } from "@/lib/worker-api.server";
 import { saveRecord, suppressContact, stopQueuedSends, first } from "@/lib/crm-core.server";
 
 const Body = z.object({
@@ -13,14 +13,15 @@ const Body = z.object({
   payload: z.record(z.string(), z.any()).optional(),
 });
 
-export const Route = createFileRoute("/api/worker/events")({
+// Called by the sending worker (not a signed-in user), so this route lives under /api/public-routes/.
+// The worker verifies the provider's signature before forwarding; here we only check the worker's bearer token.
+export const Route = createFileRoute("/api/public-routes/worker/events")({
   server: {
     handlers: {
       POST: async ({ request, context }) => {
-        const key = secret("PROVIDER_WEBHOOK_SECRET");
-        if (!key) return jsonError(503, "not_configured", "Provider webhook secret is not configured.");
-        const { raw, body, error } = await readJson(request);
-        if (!(await verifySignature(raw, request.headers.get("x-signature"), key))) return jsonError(401, "invalid_signature", "Signature check failed.");
+        const denied = requireBearer(request);
+        if (denied) return denied;
+        const { body, error } = await readJson(request);
         if (error) return error;
         const parsed = Body.safeParse(body);
         if (!parsed.success) return jsonError(422, "validation_failed", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));

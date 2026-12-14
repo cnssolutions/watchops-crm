@@ -11,6 +11,8 @@
     "BASE44_API_URL": "",
     "PROVIDER": "mock",
     "MAX_PER_RUN": "100",
-    "MAX_CONSECUTIVE_FAILURES": "5"
+    "MAX_CONSECUTIVE_FAILURES": "5",
+    // JSON map of brand slug to sender, for example {"watch-offer": "The Watch Offer <offers@example.com>"}
+    "SENDERS": ""
   }
 }

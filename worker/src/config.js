@@ -1,4 +1,5 @@
 import { ConfigError } from "./errors.js";
+import { isSenderHeader } from "./email.js";
 
 const DEFAULT_MAX_PER_RUN = 100;
 const DEFAULT_MAX_CONSECUTIVE_FAILURES = 5;
@@ -34,6 +35,29 @@ export function loadConfig(env) {
       "MAX_CONSECUTIVE_FAILURES",
     ),
   };
+}
+
+// The CRM's pending route does not return a From address, so the worker maps each brand slug
+// to its sender. SENDERS is a JSON object such as {"watch-offer": "The Watch Offer <offers@example.com>"}.
+export function loadSenders(env) {
+  const raw = (env.SENDERS ?? "").trim();
+  if (!raw) return {};
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ConfigError("SENDERS must be valid JSON");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new ConfigError("SENDERS must be a JSON object mapping brand slugs to sender addresses");
+  }
+  for (const [slug, from] of Object.entries(parsed)) {
+    if (!isSenderHeader(from)) {
+      throw new ConfigError(`SENDERS entry for "${slug}" is not a valid sender address`);
+    }
+  }
+  return parsed;
 }
 
 // Reads a secret from the Worker environment. Secrets are never logged or echoed.

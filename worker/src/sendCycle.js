@@ -1,18 +1,33 @@
-import { createBase44Client } from "./base44Client.js";
-import { loadConfig, requireSecret } from "./config.js";
-import { TransientSendError } from "./errors.js";
+import { createBase44Client, MAX_PAGE_SIZE } from "./base44Client.js";
+import { loadConfig, loadSenders, requireSecret } from "./config.js";
+import { isEmailAddress } from "./email.js";
+import { PermanentSendError } from "./errors.js";
 import { getProvider } from "./providers/index.js";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_SUBJECT_LENGTH = 300;
+const MAX_BODY_LENGTH = 200_000;
 
-export function isSendableEmail(value) {
-  return typeof value === "string" && value.length <= 254 && EMAIL_PATTERN.test(value);
+// Maps one item from the CRM pending response to what the provider needs.
+// The CRM sends contact and message as nested objects and does not send a From address,
+// so the sender comes from the brand slug. Returns null when the item can't be sent.
+export function toOutboundMessage(item, senders) {
+  if (!item || typeof item.id !== "string" || item.id.length === 0 || item.id.length > 64) return null;
+  const to = item.contact?.email;
+  const from = senders[item.brand];
+  const subject = item.message?.subject;
+  const body = item.message?.body;
+  if (!isEmailAddress(to) || typeof from !== "string") return null;
+  if (typeof subject !== "string" || subject.length === 0 || subject.length > MAX_SUBJECT_LENGTH || /[\r\n]/.test(subject)) return null;
+  if (typeof body !== "string" || body.length === 0 || body.length > MAX_BODY_LENGTH) return null;
+  return { id: item.id, to, from, subject, body };
 }
 
-// One pass of the sender: fetch approved, unsuppressed sends from Base44, deliver them,
-// and report each result. Stops early after a run of transient failures to back off.
+// One pass of the sender. Follows next_cursor across pages, up to maxPerRun sends.
+// Permanent failures are reported as "failed". Transient failures are not reported,
+// so the send stays queued and the next run retries it. A run of transient failures stops the cycle.
 export async function runSendCycle(env, deps = {}) {
   const config = loadConfig(env);
+  const senders = deps.senders ?? loadSenders(env);
   const client =
     deps.client ??
     createBase44Client({
@@ -21,56 +36,84 @@ export async function runSendCycle(env, deps = {}) {
     });
   const provider = deps.provider ?? getProvider(config.providerName);
 
-  const { sends = [] } = await client.fetchPendingSends(config.maxPerRun);
-  const summary = { fetched: sends.length, sent: 0, failed: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
+  const summary = {
+    pages: 0,
+    fetched: 0,
+    sent: 0,
+    failed: 0,
+    deferred: 0,
+    skipped: 0,
+    reportErrors: 0,
+    stoppedEarly: false,
+  };
   const seen = new Set();
+  let remaining = config.maxPerRun;
+  let cursor;
   let consecutiveTransient = 0;
 
-  for (const send of sends.slice(0, config.maxPerRun)) {
-    if (!send || typeof send.id !== "string" || seen.has(send.id)) {
-      summary.skipped += 1;
-      continue;
-    }
-    seen.add(send.id);
+  pages: while (remaining > 0) {
+    const page = await client.fetchPendingPage({ limit: Math.min(MAX_PAGE_SIZE, remaining), cursor });
+    summary.pages += 1;
+    const items = Array.isArray(page?.data) ? page.data : [];
+    summary.fetched += items.length;
 
-    // Defense in depth: Base44 already excludes these, but the worker checks again before sending.
-    if (send.suppressed || !isSendableEmail(send.to)) {
-      summary.skipped += 1;
-      await reportSafely(client, send.id, { status: "failed", reason: "not_sendable", retryable: false }, summary);
-      summary.failed += 1;
-      continue;
-    }
+    for (const item of items) {
+      if (remaining <= 0) break pages;
+      remaining -= 1;
 
-    try {
-      const result = await provider.send({
-        idempotencyKey: `send:${send.id}`,
-        to: send.to,
-        from: send.from,
-        subject: send.subject,
-        body: send.body,
-      });
-      consecutiveTransient = 0;
-      await reportSafely(client, send.id, { status: "sent", providerMessageId: result.providerMessageId }, summary);
-      summary.sent += 1;
-    } catch (err) {
-      const transient = err instanceof TransientSendError;
-      summary.failed += 1;
-      await reportSafely(
-        client,
-        send.id,
-        { status: "failed", reason: transient ? "provider_transient" : "provider_rejected", retryable: transient },
-        summary,
-      );
-      if (transient) {
+      if (!item || typeof item.id !== "string" || seen.has(item.id)) {
+        summary.skipped += 1;
+        continue;
+      }
+      seen.add(item.id);
+
+      const message = toOutboundMessage(item, senders);
+      if (!message) {
+        summary.failed += 1;
+        await reportSafely(client, item.id, { status: "failed", provider: provider.name }, summary);
+        continue;
+      }
+
+      try {
+        const result = await provider.send({
+          idempotencyKey: `send:${message.id}`,
+          to: message.to,
+          from: message.from,
+          subject: message.subject,
+          body: message.body,
+        });
+        consecutiveTransient = 0;
+        await reportSafely(
+          client,
+          message.id,
+          {
+            status: "sent",
+            provider: provider.name,
+            provider_message_id: result.providerMessageId,
+            sent_at: new Date().toISOString(),
+          },
+          summary,
+        );
+        summary.sent += 1;
+      } catch (err) {
+        if (err instanceof PermanentSendError) {
+          consecutiveTransient = 0;
+          summary.failed += 1;
+          await reportSafely(client, message.id, { status: "failed", provider: provider.name }, summary);
+          continue;
+        }
+        // Transient or unexpected: leave the send queued. The idempotency key stops a duplicate later.
+        summary.deferred += 1;
         consecutiveTransient += 1;
         if (consecutiveTransient >= config.maxConsecutiveFailures) {
           summary.stoppedEarly = true;
-          break;
+          break pages;
         }
-      } else {
-        consecutiveTransient = 0;
       }
     }
+
+    if (!page?.next_cursor || page.next_cursor === cursor) break;
+    cursor = page.next_cursor;
   }
 
   return summary;
@@ -80,7 +123,7 @@ async function reportSafely(client, sendId, result, summary) {
   try {
     await client.reportSendResult(sendId, result);
   } catch {
-    // The send may already have gone out. The idempotency key stops a duplicate from the provider side.
+    // The send may already have gone out. It stays queued, so the idempotency key is the guard against a repeat.
     summary.reportErrors += 1;
   }
 }

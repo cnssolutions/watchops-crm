@@ -6,23 +6,28 @@ import { json } from "./json.js";
 const MAX_BODY_BYTES = 64 * 1024;
 const SUPPORTED_EVENTS = new Set(["delivered", "bounced", "complained", "opted_out", "replied"]);
 
-// Turns a provider payload into the minimal event Base44 needs. Raw payloads are never forwarded,
-// so message bodies and other provider fields stay out of the CRM.
-export function normalizeEvent(payload) {
-  if (!payload || typeof payload !== "object") return null;
-  const { type, eventId, sendId, email, occurredAt } = payload;
+// Builds the snake_case event the CRM's events route accepts. Only these fields are forwarded:
+// message content, headers, and other provider fields never leave the worker.
+// Input is the provider-neutral event a provider adapter produces.
+export function normalizeEvent(mapped) {
+  if (!mapped || typeof mapped !== "object") return null;
+  const { type, eventId, sendId, providerMessageId, positive } = mapped;
   if (!SUPPORTED_EVENTS.has(type)) return null;
-  if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 200) return null;
-  return {
-    type,
-    idempotencyKey: `provider:${eventId}`,
-    sendId: typeof sendId === "string" ? sendId.slice(0, 200) : null,
-    email: typeof email === "string" ? email.slice(0, 254) : null,
-    occurredAt: typeof occurredAt === "string" ? occurredAt : new Date().toISOString(),
-  };
+  if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 190) return null;
+
+  const hasSendId = typeof sendId === "string" && sendId.length > 0 && sendId.length <= 64;
+  const hasProviderId = typeof providerMessageId === "string" && providerMessageId.length > 0 && providerMessageId.length <= 200;
+  // The CRM matches an event by send id or provider message id.
+  if (!hasSendId && !hasProviderId) return null;
+
+  const event = { idempotency_key: `provider:${eventId}`, type };
+  if (hasSendId) event.send_id = sendId;
+  if (hasProviderId) event.provider_message_id = providerMessageId;
+  if (type === "replied" && typeof positive === "boolean") event.positive = positive;
+  return event;
 }
 
-// Verifies the provider's HMAC signature, then forwards the normalized event to Base44.
+// Verifies the provider's HMAC signature, then forwards the normalized event to the CRM.
 export async function handleProviderWebhook(request, env, deps = {}) {
   let secret;
   try {
