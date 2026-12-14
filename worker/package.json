@@ -1,0 +1,15 @@
+{
+  "name": "watchops-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sending worker for The Watch Offer CRM: pulls approved sends from the Base44 API, delivers through a provider, and forwards provider events back.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

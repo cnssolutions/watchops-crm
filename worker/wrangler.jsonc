@@ -1,0 +1,16 @@
+{
+  "name": "watchops-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  // Non-secret settings only. Secrets are set with `wrangler secret put`:
+  // WORKER_API_TOKEN, PROVIDER_WEBHOOK_SECRET, and any provider API key.
+  "vars": {
+    "BASE44_API_URL": "",
+    "PROVIDER": "mock",
+    "MAX_PER_RUN": "100",
+    "MAX_CONSECUTIVE_FAILURES": "5"
+  }
+}

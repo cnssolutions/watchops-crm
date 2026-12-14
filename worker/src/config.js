@@ -1,0 +1,46 @@
+import { ConfigError } from "./errors.js";
+
+const DEFAULT_MAX_PER_RUN = 100;
+const DEFAULT_MAX_CONSECUTIVE_FAILURES = 5;
+
+function parseBoundedInt(value, fallback, min, max, name) {
+  if (value === undefined || value === "") return fallback;
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new ConfigError(`${name} must be an integer from ${min} to ${max}`);
+  }
+  return parsed;
+}
+
+// Reads non-secret settings from the Worker environment and validates them.
+export function loadConfig(env) {
+  const baseUrl = (env.BASE44_API_URL ?? "").trim();
+  if (!baseUrl) {
+    throw new ConfigError("BASE44_API_URL is not set");
+  }
+  if (!/^https:\/\//.test(baseUrl)) {
+    throw new ConfigError("BASE44_API_URL must use https");
+  }
+
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    providerName: (env.PROVIDER ?? "mock").trim(),
+    maxPerRun: parseBoundedInt(env.MAX_PER_RUN, DEFAULT_MAX_PER_RUN, 1, 1000, "MAX_PER_RUN"),
+    maxConsecutiveFailures: parseBoundedInt(
+      env.MAX_CONSECUTIVE_FAILURES,
+      DEFAULT_MAX_CONSECUTIVE_FAILURES,
+      1,
+      50,
+      "MAX_CONSECUTIVE_FAILURES",
+    ),
+  };
+}
+
+// Reads a secret from the Worker environment. Secrets are never logged or echoed.
+export function requireSecret(env, name) {
+  const value = env[name];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new ConfigError(`${name} secret is not set`);
+  }
+  return value;
+}
