@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { crmFn } from "@/lib/fn-base";
+import { createServerFn } from "@tanstack/react-start";
+import { requireUser } from "@/lib/auth-middleware";
 import { assertCan, assertBrand, svc, saveRecord, suppressContact, actorOf, httpError, first, crmRole } from "@/lib/crm-core.server";
 
 const rel = z.object({
@@ -8,7 +9,7 @@ const rel = z.object({
   marketing_enrolled: z.boolean(),
 });
 
-export const saveContact = crmFn()
+export const saveContact = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64).optional(),
@@ -42,7 +43,7 @@ export const saveContact = crmFn()
     return saveRecord(context, actorOf(user), "Contact", id, fields);
   });
 
-export const setSuppression = crmFn()
+export const setSuppression = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ id: z.string().max(64), suppressed: z.boolean(), reason: z.enum(["manual", "bounced", "complained", "opted_out"]).optional() }))
   .handler(async ({ data, context }) => {
     const { user } = context;
@@ -54,7 +55,7 @@ export const setSuppression = crmFn()
     return saveRecord(context, actorOf(user), "Contact", data.id, { suppression_reason: "" }, "unsuppress");
   });
 
-export const saveCompany = crmFn()
+export const saveCompany = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64).optional(),

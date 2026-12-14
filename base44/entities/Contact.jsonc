@@ -17,6 +17,14 @@
     "source": {
       "type": "string"
     },
+    "region": {
+      "type": "string",
+      "description": "City or region"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Relationship notes"
+    },
     "consent_status": {
       "type": "string",
       "enum": [

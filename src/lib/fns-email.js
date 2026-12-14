@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { crmFn } from "@/lib/fn-base";
+import { createServerFn } from "@tanstack/react-start";
+import { requireUser } from "@/lib/auth-middleware";
 import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError } from "@/lib/crm-core.server";
 
-export const saveCampaign = crmFn()
+export const saveCampaign = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64).optional(),
@@ -28,7 +29,7 @@ export const saveCampaign = crmFn()
     return saveRecord(context, actorOf(user), "Campaign", id, fields);
   });
 
-export const transitionCampaign = crmFn()
+export const transitionCampaign = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ id: z.string().max(64), to: z.enum(["pending_approval", "approved", "paused", "archived", "draft"]) }))
   .handler(async ({ data, context }) => {
     const { user } = context;

@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { crmFn } from "@/lib/fn-base";
+import { createServerFn } from "@tanstack/react-start";
+import { requireUser } from "@/lib/auth-middleware";
 import { QUOTE_KEYS } from "@/lib/crm-constants";
 import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError, first, newQuoteId, upsertSellerContact } from "@/lib/crm-core.server";
 
-export const createQuote = crmFn()
+export const createQuote = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       brand_id: z.string().max(64),
@@ -36,7 +37,7 @@ export const createQuote = crmFn()
     });
   });
 
-export const updateQuote = crmFn()
+export const updateQuote = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64),
@@ -57,7 +58,7 @@ export const updateQuote = crmFn()
     return saveRecord(context, actorOf(user), "SellerQuote", id, patch, patch.status && patch.status !== quote.status ? "status_change" : "update");
   });
 
-export const saveOffer = crmFn()
+export const saveOffer = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       quote_record_id: z.string().max(64),
@@ -89,7 +90,7 @@ export const saveOffer = crmFn()
     return offer;
   });
 
-export const setOfferStatus = crmFn()
+export const setOfferStatus = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ id: z.string().max(64), status: z.enum(["accepted", "declined", "expired"]) }))
   .handler(async ({ data, context }) => {
     assertCan(context.user, "offers");
@@ -99,7 +100,7 @@ export const setOfferStatus = crmFn()
   });
 
 // Serial numbers, private photos and payout details: Admin and Sourcing only.
-export const getWatch = crmFn()
+export const getWatch = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ quote_id: z.string().max(40) }))
   .handler(async ({ data, context }) => {
     assertCan(context.user, "watches");
@@ -108,7 +109,7 @@ export const getWatch = crmFn()
     return w ?? null;
   });
 
-export const saveWatch = crmFn()
+export const saveWatch = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       quote_id: z.string().max(40),

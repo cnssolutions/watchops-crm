@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { crmFn } from "@/lib/fn-base";
+import { createServerFn } from "@tanstack/react-start";
+import { requireUser } from "@/lib/auth-middleware";
 import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError } from "@/lib/crm-core.server";
 
 const httpsUrl = z.string().url().max(500).refine((u) => u.startsWith("https://"), "Must be an https URL");
@@ -14,7 +15,7 @@ function buildUtm(ctaUrl, platform, brandSlug, key) {
   return u.toString();
 }
 
-export const savePost = crmFn()
+export const savePost = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64).optional(),
@@ -45,7 +46,7 @@ export const savePost = crmFn()
     return saveRecord(context, actorOf(user), "ContentPost", id, patch);
   });
 
-export const transitionPost = crmFn()
+export const transitionPost = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64),

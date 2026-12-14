@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { crmFn } from "@/lib/fn-base";
+import { createServerFn } from "@tanstack/react-start";
+import { requireUser } from "@/lib/auth-middleware";
 import { CRM_ROLES } from "@/lib/crm-constants";
 import { secretStatus } from "@/lib/secrets-status.server";
 import { assertCan, assertBrand, svc, saveRecord, removeRecord, actorOf, httpError, crmRole, audit } from "@/lib/crm-core.server";
 
-export const saveTask = crmFn()
+export const saveTask = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       id: z.string().max(64).optional(),
@@ -24,7 +25,7 @@ export const saveTask = crmFn()
     return saveRecord(context, actorOf(context.user), "AgentTask", id, id ? fields : { kind: "general", status: "open", ...fields });
   });
 
-export const addSpend = crmFn()
+export const addSpend = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
     z.object({
       brand_id: z.string().max(64),
@@ -43,7 +44,7 @@ export const addSpend = crmFn()
 const DELETABLE = { Contact: "contacts", Company: "contacts", ContentPost: "content", AgentTask: "tasks", Campaign: "campaigns", SpendEntry: "spend" };
 
 // Every destructive action is confirmed in the UI, enforced here, and audited.
-export const deleteRecord = crmFn()
+export const deleteRecord = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ entity: z.enum(["Contact", "Company", "ContentPost", "AgentTask", "Campaign", "SpendEntry"]), id: z.string().max(64), confirmed: z.literal(true) }))
   .handler(async ({ data, context }) => {
     const { user } = context;
@@ -56,7 +57,7 @@ export const deleteRecord = crmFn()
     return { ok: true };
   });
 
-export const getIntegrationStatus = crmFn("GET").handler(async ({ context }) => {
+export const getIntegrationStatus = createServerFn({ method: "GET" }).middleware([requireUser]).handler(async ({ context }) => {
   const s = svc(context);
   const secrets = secretStatus();
   const lastWorker = (await s.entities.AuditLog.filter({ actor_type: "worker" }, { sort: "-timestamp", limit: 1 })).items?.[0];
@@ -65,7 +66,7 @@ export const getIntegrationStatus = crmFn("GET").handler(async ({ context }) => 
 });
 
 // Names for owner pickers and labels: staff with a CRM role (or app admins).
-export const listStaff = crmFn("GET").handler(async ({ context }) => {
+export const listStaff = createServerFn({ method: "GET" }).middleware([requireUser]).handler(async ({ context }) => {
   if (!crmRole(context.user)) throw httpError(403, "FORBIDDEN", "No CRM role assigned.");
   const res = await svc(context).entities.User.list("-created_date", 200);
   return (Array.isArray(res) ? res : res.items)
@@ -73,14 +74,14 @@ export const listStaff = crmFn("GET").handler(async ({ context }) => {
     .map((u) => ({ id: u.id, name: u.full_name || u.email, email: u.email, crm_role: u.role === "admin" ? "Admin" : u.crm_role ?? u.data?.crm_role }));
 });
 
-export const listTeam = crmFn("GET").handler(async ({ context }) => {
+export const listTeam = createServerFn({ method: "GET" }).middleware([requireUser]).handler(async ({ context }) => {
   if (crmRole(context.user) !== "Admin") throw httpError(403, "FORBIDDEN", "Admins only.");
   const users = await svc(context).entities.User.list("-created_date", 200);
   const arr = Array.isArray(users) ? users : users.items;
   return arr.map((u) => ({ id: u.id, email: u.email, full_name: u.full_name, role: u.role, crm_role: u.crm_role ?? u.data?.crm_role ?? "", brand_ids: u.brand_ids ?? u.data?.brand_ids ?? [] }));
 });
 
-export const assignTeamMember = crmFn()
+export const assignTeamMember = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ user_id: z.string().max(64), crm_role: z.enum(CRM_ROLES), brand_ids: z.array(z.string().max(64)).max(2) }))
   .handler(async ({ data, context }) => {
     if (crmRole(context.user) !== "Admin") throw httpError(403, "FORBIDDEN", "Admins only.");
