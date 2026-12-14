@@ -27,6 +27,13 @@ export function normalizeEvent(mapped) {
   return event;
 }
 
+// Only these CRM statuses mean the event itself is unusable. 401/403 (auth) and 429 are not permanent.
+const PERMANENT_CRM_STATUSES = new Set([400, 404, 409, 422]);
+
+export function isPermanentCrmRejection(err) {
+  return PERMANENT_CRM_STATUSES.has(err?.status);
+}
+
 // Verifies the provider's HMAC signature, then forwards the normalized event to the CRM.
 export async function handleProviderWebhook(request, env, deps = {}) {
   let secret;
@@ -72,8 +79,11 @@ export async function handleProviderWebhook(request, env, deps = {}) {
 
   try {
     await client.postEvent(event);
-  } catch {
-    // Ask the provider to retry. The idempotency key prevents a double count on the next attempt.
+  } catch (err) {
+    // The CRM rejected the event itself (bad data or unknown contact). Retrying won't help, so
+    // return 422 and let the provider stop. Everything else (auth problems, rate limits, 5xx,
+    // network errors) returns 502 so the provider retries. Retries resume unfinished CRM work.
+    if (isPermanentCrmRejection(err)) return json({ error: "rejected_by_crm" }, 422);
     return json({ error: "forward_failed" }, 502);
   }
 

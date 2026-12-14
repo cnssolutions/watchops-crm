@@ -22,7 +22,21 @@ The CRM's routes sit under `/api/public-routes/`, so they stay reachable when th
 
 The CRM does not return a From address, so the worker maps each brand slug to a sender using the `SENDERS` setting.
 
-`test/contract.test.js` runs one synthetic queued send through a fake CRM with the same paths and validation rules: pending, mock provider, result update, and signed event callback. A live smoke test against a staging CRM is still pending.
+### Provider event retries
+
+The CRM applies each event in steps (send status, suppression, reply status, agent task) and records each finished step. If a step fails, the CRM returns 500, the worker returns 502, and the provider retries. The retry skips finished steps and resumes at the first unfinished one. Each step also checks current state first, so re-running it writes nothing new. `test/event-retry.test.js` covers an opt-out that fails once: the retry suppresses the contact with no duplicate records.
+
+The worker returns 422 (stop retrying) only when the CRM rejects the event as unusable (400, 404, 409, 422). Auth errors, rate limits, and 5xx responses return 502 so the provider keeps retrying.
+
+### Website seller intake (CRM)
+
+`POST /api/public-routes/events/seller` accepts `quote_requested` only in this first release. Offers, inspections, and payouts are updated by staff in the CRM. The route checks an HMAC-SHA256 signature (`x-signature`) made with `SELLER_EVENTS_SECRET`. The website's backend must compute that signature on the server. The secret must never reach a browser, so forms that post directly from the page won't work. A retry reuses the same quote id, so a failure partway through never creates a second quote.
+
+### Tests and smoke
+
+- `test/contract.test.js`: one synthetic queued send through a fake CRM with the CRM's validation rules: pending, mock provider, result update, signed event callback.
+- `test/event-retry.test.js`: partial failures and retries against an in-memory CRM store.
+- `scripts/staging-smoke.js` (`npm run smoke:staging`): runs the same steps against a staging CRM. It forces the mock provider, touches only the one synthetic send for `SMOKE_CONTACT_EMAIL`, and refuses to run unless `STAGING_CONFIRM=yes` and the host contains `staging`. The worker API can't read a send or contact back, so suppression and event records must be checked in the CRM screens. The smoke test has not been run yet (see the PR).
 
 ## Local development
 
