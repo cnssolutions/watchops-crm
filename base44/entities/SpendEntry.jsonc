@@ -1,0 +1,47 @@
+{
+  "name": "SpendEntry",
+  "type": "object",
+  "properties": {
+    "brand_id": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string",
+      "description": "Matches the utm_source / channel key, e.g. instagram"
+    },
+    "amount": {
+      "type": "number"
+    },
+    "spent_on": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "brand_id",
+    "channel",
+    "amount",
+    "spent_on"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

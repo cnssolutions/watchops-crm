@@ -1,0 +1,77 @@
+{
+  "name": "AgentTask",
+  "type": "object",
+  "properties": {
+    "agent_role": {
+      "type": "string",
+      "enum": [
+        "Manager",
+        "Content Planner",
+        "Email Ops",
+        "Publisher",
+        "Analytics"
+      ]
+    },
+    "brand_id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "general",
+        "positive_reply"
+      ],
+      "default": "general"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "in_progress",
+        "done"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "green"
+      ],
+      "default": "open"
+    },
+    "owner_id": {
+      "type": "string"
+    },
+    "linked_record": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "agent_role",
+    "brand_id",
+    "title"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

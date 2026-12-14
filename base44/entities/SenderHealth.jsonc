@@ -1,0 +1,52 @@
+{
+  "name": "SenderHealth",
+  "type": "object",
+  "properties": {
+    "brand_id": {
+      "type": "string"
+    },
+    "sender": {
+      "type": "string"
+    },
+    "bounce_rate": {
+      "type": "number"
+    },
+    "complaint_rate": {
+      "type": "number"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "healthy",
+        "warning",
+        "paused"
+      ]
+    },
+    "reported_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "brand_id",
+    "sender"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

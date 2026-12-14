@@ -1,0 +1,66 @@
+{
+  "name": "Send",
+  "type": "object",
+  "properties": {
+    "campaign_id": {
+      "type": "string"
+    },
+    "brand_id": {
+      "type": "string"
+    },
+    "contact_id": {
+      "type": "string"
+    },
+    "sequence_step": {
+      "type": "number",
+      "default": 0
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "sent",
+        "delivered",
+        "bounced",
+        "complained",
+        "opted_out",
+        "replied",
+        "failed",
+        "stopped"
+      ],
+      "default": "queued"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "provider_message_id": {
+      "type": "string"
+    },
+    "sent_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "campaign_id",
+    "contact_id"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "User",
+  "type": "object",
+  "properties": {
+    "crm_role": {
+      "type": "string",
+      "enum": [
+        "Admin",
+        "Sourcing",
+        "Marketing",
+        "Email Ops",
+        "Read-only Analytics",
+        "Agent"
+      ],
+      "description": "CRM role. Assigned by admins only.",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "collaborator_role": "editor"
+          }
+        }
+      }
+    },
+    "brand_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Brand record ids this user can access. Assigned by admins only.",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "collaborator_role": "editor"
+          }
+        }
+      }
+    }
+  }
+}

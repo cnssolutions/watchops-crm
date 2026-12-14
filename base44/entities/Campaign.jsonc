@@ -1,0 +1,82 @@
+{
+  "name": "Campaign",
+  "type": "object",
+  "properties": {
+    "brand_id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "email",
+        "social",
+        "paid",
+        "other"
+      ],
+      "default": "email"
+    },
+    "list_source": {
+      "type": "string"
+    },
+    "list_source_verified": {
+      "type": "boolean",
+      "default": false
+    },
+    "owner_id": {
+      "type": "string"
+    },
+    "author_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "pending_approval",
+        "approved",
+        "paused",
+        "archived"
+      ],
+      "enumColors": [
+        "gray",
+        "yellow",
+        "green",
+        "red",
+        "gray"
+      ],
+      "default": "draft"
+    },
+    "approval_by": {
+      "type": "string"
+    },
+    "approval_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "brand_id",
+    "name"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "name": "CrmEvent",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "brand_id": {
+      "type": "string"
+    },
+    "contact_id": {
+      "type": "string"
+    },
+    "quote_id": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "worker",
+        "seller_form"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object"
+    },
+    "received_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "idempotency_key"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

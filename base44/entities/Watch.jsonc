@@ -1,0 +1,55 @@
+{
+  "name": "Watch",
+  "type": "object",
+  "properties": {
+    "quote_id": {
+      "type": "string"
+    },
+    "brand_id": {
+      "type": "string"
+    },
+    "acquisition_status": {
+      "type": "string",
+      "enum": [
+        "pending_intake",
+        "in_transit",
+        "inspecting",
+        "acquired",
+        "returned"
+      ],
+      "default": "pending_intake"
+    },
+    "paid_amount": {
+      "type": "number"
+    },
+    "paid_at": {
+      "type": "string"
+    },
+    "inventory_id": {
+      "type": "string"
+    },
+    "serial_number": {
+      "type": "string"
+    },
+    "private_photos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "quote_id",
+    "brand_id"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

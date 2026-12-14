@@ -1,0 +1,96 @@
+{
+  "name": "ContentPost",
+  "type": "object",
+  "properties": {
+    "brand_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "asset_id": {
+      "type": "string"
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "Instagram",
+        "TikTok",
+        "YouTube",
+        "Facebook",
+        "LinkedIn",
+        "Other"
+      ]
+    },
+    "format": {
+      "type": "string"
+    },
+    "owner_id": {
+      "type": "string"
+    },
+    "author_id": {
+      "type": "string"
+    },
+    "cta": {
+      "type": "string"
+    },
+    "cta_url": {
+      "type": "string"
+    },
+    "scheduled_at": {
+      "type": "string"
+    },
+    "published_at": {
+      "type": "string"
+    },
+    "post_url": {
+      "type": "string"
+    },
+    "utm_url": {
+      "type": "string"
+    },
+    "utm_key": {
+      "type": "string"
+    },
+    "post_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "in_review",
+        "approved",
+        "scheduled",
+        "published"
+      ],
+      "default": "draft"
+    },
+    "approved_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "brand_id",
+    "title"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

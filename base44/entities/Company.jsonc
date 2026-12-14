@@ -1,0 +1,55 @@
+{
+  "name": "Company",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "jeweler",
+        "dealer",
+        "estate professional",
+        "seller",
+        "buyer",
+        "other"
+      ],
+      "default": "other"
+    },
+    "location": {
+      "type": "string"
+    },
+    "source_list_id": {
+      "type": "string"
+    },
+    "brand_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_ids": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

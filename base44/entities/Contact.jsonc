@@ -1,0 +1,101 @@
+{
+  "name": "Contact",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "phone": {
+      "type": "string"
+    },
+    "company_id": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "consent_status": {
+      "type": "string",
+      "enum": [
+        "opted_in",
+        "opted_out",
+        "unknown"
+      ],
+      "enumColors": [
+        "green",
+        "red",
+        "gray"
+      ],
+      "default": "unknown"
+    },
+    "suppression_reason": {
+      "type": "string",
+      "description": "bounced, complained, opted_out or manual. Empty means not suppressed."
+    },
+    "reply_status": {
+      "type": "string",
+      "enum": [
+        "none",
+        "replied"
+      ],
+      "default": "none"
+    },
+    "buyer_segment": {
+      "type": "string",
+      "enum": [
+        "private_collector",
+        "first_time_buyer",
+        "gift_buyer"
+      ],
+      "description": "Corsa buyer segment"
+    },
+    "brand_relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "brand_id": {
+            "type": "string"
+          },
+          "relationship_type": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "buyer",
+              "partner"
+            ]
+          },
+          "marketing_enrolled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "name",
+    "email"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_relationships.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

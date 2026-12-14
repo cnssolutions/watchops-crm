@@ -1,0 +1,125 @@
+{
+  "name": "SellerQuote",
+  "type": "object",
+  "properties": {
+    "quote_id": {
+      "type": "string",
+      "description": "Stable unique quote id, e.g. TWO-2026-AB12CD"
+    },
+    "contact_id": {
+      "type": "string"
+    },
+    "brand_id": {
+      "type": "string"
+    },
+    "watch_reference": {
+      "type": "string"
+    },
+    "year": {
+      "type": "string"
+    },
+    "accessories": {
+      "type": "string",
+      "enum": [
+        "box_and_papers",
+        "box_only",
+        "papers_only",
+        "none"
+      ],
+      "default": "none"
+    },
+    "condition_notes": {
+      "type": "string"
+    },
+    "photo_references": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cash_or_trade_intent": {
+      "type": "string",
+      "enum": [
+        "cash",
+        "trade",
+        "undecided"
+      ],
+      "default": "undecided"
+    },
+    "estimate_low": {
+      "type": "number"
+    },
+    "estimate_high": {
+      "type": "number"
+    },
+    "estimate_timestamp": {
+      "type": "string"
+    },
+    "utm_source": {
+      "type": "string"
+    },
+    "utm_medium": {
+      "type": "string"
+    },
+    "utm_campaign": {
+      "type": "string"
+    },
+    "utm_content": {
+      "type": "string"
+    },
+    "first_touch_source": {
+      "type": "string"
+    },
+    "last_non_direct_source": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "quote_requested",
+        "estimate_shown",
+        "offer_sent",
+        "offer_accepted",
+        "inspection_completed",
+        "watch_acquired",
+        "declined",
+        "expired",
+        "lost"
+      ],
+      "default": "quote_requested"
+    },
+    "lost_reason": {
+      "type": "string"
+    },
+    "owner_id": {
+      "type": "string"
+    },
+    "next_action": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "quote_id",
+    "brand_id",
+    "contact_id"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
