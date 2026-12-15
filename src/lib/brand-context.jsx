@@ -8,7 +8,8 @@ const KEY = "crm_brand_slug";
 export function BrandProvider({ children }) {
   const { data: brands = [], isLoading } = useQuery({
     queryKey: ["brands"],
-    queryFn: async () => (await base44.entities.Brand.list("name", 20)).items ?? [],
+    // list() takes an options object and returns a page; the positional form returns a bare array.
+    queryFn: async () => (await base44.entities.Brand.list({ sort: "name", limit: 20 })).items,
   });
   const [stored, setStored] = useState(null);
   useEffect(() => {
