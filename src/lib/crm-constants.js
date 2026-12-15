@@ -23,7 +23,18 @@ export const POST_STATUSES = [
 export const postLabel = (k) => POST_STATUSES.find((s) => s.key === k)?.label ?? k;
 
 export const CONSENT = ["opted_in", "opted_out", "unknown"];
-export const PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Other"];
+export const PLATFORMS = ["Instagram", "TikTok", "YouTube Shorts", "Facebook", "YouTube", "LinkedIn", "Other"];
+// The four platform versions made from one asset.
+export const VERSION_PLATFORMS = ["Instagram", "TikTok", "YouTube Shorts", "Facebook"];
+export const CAPTION_KEY = { Instagram: "instagram", TikTok: "tiktok", "YouTube Shorts": "youtube_shorts", Facebook: "facebook" };
+export const ASSET_STATUSES = [
+  { key: "draft", label: "Brief" },
+  { key: "editing", label: "Editing" },
+  { key: "in_review", label: "In review" },
+  { key: "approved", label: "Approved" },
+  { key: "archived", label: "Archived" },
+];
+export const assetLabel = (k) => ASSET_STATUSES.find((s) => s.key === k)?.label ?? k;
 export const COMPANY_TYPES = ["jeweler", "dealer", "estate professional", "seller", "buyer", "other"];
 export const SEGMENTS = [
   { key: "private_collector", label: "Private collector" },

@@ -5,10 +5,10 @@ import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError } from "@/l
 
 const httpsUrl = z.string().url().max(500).refine((u) => u.startsWith("https://"), "Must be an https URL");
 
-function buildUtm(ctaUrl, platform, brandSlug, key) {
+export function buildUtm(ctaUrl, platform, brandSlug, key) {
   if (!ctaUrl) return undefined;
   const u = new URL(ctaUrl);
-  u.searchParams.set("utm_source", (platform ?? "other").toLowerCase());
+  u.searchParams.set("utm_source", (platform ?? "other").toLowerCase().replace(/\s+/g, "_"));
   u.searchParams.set("utm_medium", "social");
   u.searchParams.set("utm_campaign", brandSlug);
   u.searchParams.set("utm_content", key);
@@ -20,10 +20,12 @@ export const savePost = createServerFn({ method: "POST" }).middleware([requireUs
     z.object({
       id: z.string().max(64).optional(),
       brand_id: z.string().max(64),
+      asset_id: z.string().max(64).optional(),
       title: z.string().trim().min(1).max(160),
-      platform: z.enum(["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Other"]),
+      platform: z.enum(["Instagram", "TikTok", "YouTube", "YouTube Shorts", "Facebook", "LinkedIn", "Other"]),
       format: z.string().max(60).optional(),
       owner_id: z.string().max(64).optional(),
+      caption: z.string().max(2200).optional(),
       cta: z.string().max(120).optional(),
       cta_url: httpsUrl.optional().or(z.literal("")),
       scheduled_at: z.string().max(40).optional(),
@@ -38,6 +40,11 @@ export const savePost = createServerFn({ method: "POST" }).middleware([requireUs
     const prev = data.id ? await s.entities.ContentPost.get(data.id) : null;
     if (prev?.status === "published") throw httpError(409, "LOCKED", "Published posts cannot be edited.");
     const { id, ...fields } = data;
+    if (prev && fields.brand_id !== prev.brand_id) throw httpError(422, "BRAND_CHANGE", "A post cannot move to another brand.");
+    if (fields.asset_id) {
+      const asset = await svc(context).entities.ContentAsset.get(fields.asset_id);
+      if (asset.brand_id !== fields.brand_id) throw httpError(422, "ASSET_BRAND", "This asset belongs to another brand.");
+    }
     const key = prev?.utm_key ?? crypto.randomUUID().slice(0, 8);
     const patch = { ...fields, utm_key: key, utm_url: buildUtm(fields.cta_url, fields.platform, brand.slug, key) };
     if (!prev) Object.assign(patch, { status: "draft", author_id: user.id, owner_id: fields.owner_id ?? user.id });

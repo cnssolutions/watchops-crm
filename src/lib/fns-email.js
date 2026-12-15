@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireUser } from "@/lib/auth-middleware";
-import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError } from "@/lib/crm-core.server";
+import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError, first } from "@/lib/crm-core.server";
+
+const httpsUrl = z.string().url().max(500).refine((u) => u.startsWith("https://"), "Must be an https URL");
 
 export const saveCampaign = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(
@@ -42,6 +44,8 @@ export const transitionCampaign = createServerFn({ method: "POST" }).middleware(
     if (data.to === "pending_approval") {
       if (c.status !== "draft") throw httpError(409, "BAD_STATE", "Only drafts can be submitted for approval.");
       if (!c.list_source) throw httpError(422, "NO_LIST_SOURCE", "Add a list source first.");
+      const seq = first(await s.entities.Sequence.filter({ campaign_id: c.id }, { limit: 1 }));
+      if (!seq?.steps?.length) throw httpError(422, "NO_SEQUENCE", "Add at least one email to the sequence first.");
     }
     if (data.to === "approved") {
       assertCan(user, "campaign_approve");
@@ -54,4 +58,40 @@ export const transitionCampaign = createServerFn({ method: "POST" }).middleware(
       action = "approve";
     }
     return saveRecord(context, actorOf(user), "Campaign", data.id, patch, action);
+  });
+
+// Saves the email sequence. Changing it after submission or approval sends the campaign back to draft.
+export const saveSequence = createServerFn({ method: "POST" }).middleware([requireUser])
+  .validator(
+    z.object({
+      campaign_id: z.string().max(64),
+      steps: z
+        .array(
+          z.object({
+            delay_days: z.number().int().min(0).max(90),
+            subject: z.string().trim().min(1).max(200),
+            body: z.string().trim().min(1).max(5000),
+            cta_url: httpsUrl.optional().or(z.literal("")),
+          }),
+        )
+        .min(1)
+        .max(10),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { user } = context;
+    assertCan(user, "campaigns");
+    const s = svc(context);
+    const camp = await s.entities.Campaign.get(data.campaign_id);
+    assertBrand(user, camp.brand_id);
+    const steps = data.steps.map((st) => ({ ...st, cta_url: st.cta_url || undefined }));
+    const existing = first(await s.entities.Sequence.filter({ campaign_id: camp.id }, { limit: 1 }));
+    const actor = actorOf(user);
+    const seq = existing
+      ? await saveRecord(context, actor, "Sequence", existing.id, { steps })
+      : await saveRecord(context, actor, "Sequence", null, { campaign_id: camp.id, brand_id: camp.brand_id, steps, status: "draft" });
+    if (["approved", "pending_approval"].includes(camp.status)) {
+      await saveRecord(context, actor, "Campaign", camp.id, { status: "draft", approval_by: "", approval_at: "" }, "reset_on_edit");
+    }
+    return seq;
   });
