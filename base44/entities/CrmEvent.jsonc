@@ -29,6 +29,20 @@
     },
     "received_at": {
       "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "processing",
+        "completed"
+      ],
+      "default": "completed"
+    },
+    "completed_steps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

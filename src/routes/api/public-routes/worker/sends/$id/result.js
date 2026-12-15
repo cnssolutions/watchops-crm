@@ -11,7 +11,7 @@ const Body = z.object({
 });
 const FINAL = ["bounced", "complained", "opted_out", "replied", "failed", "stopped"];
 
-export const Route = createFileRoute("/api/worker/sends/$id/result")({
+export const Route = createFileRoute("/api/public-routes/worker/sends/$id/result")({
   server: {
     handlers: {
       POST: async ({ request, params, context }) => {

@@ -1,0 +1,22 @@
+{
+  "name": "watchops-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  // Non-secret settings only. Secrets are set with `wrangler secret put`:
+  // WORKER_API_TOKEN, PROVIDER_WEBHOOK_SECRET, and any provider API key.
+  "vars": {
+    "BASE44_API_URL": "",
+    // Keep "false" until the scoped mock test has passed and live sending is approved.
+    "SENDING_ENABLED": "false",
+    // Optional comma-separated send ids. Empty means no allowlist.
+    "ALLOWED_SEND_IDS": "",
+    "PROVIDER": "mock",
+    "MAX_PER_RUN": "100",
+    "MAX_CONSECUTIVE_FAILURES": "5",
+    // JSON map of brand slug to sender, for example {"watch-offer": "The Watch Offer <offers@example.com>"}
+    "SENDERS": ""
+  }
+}
