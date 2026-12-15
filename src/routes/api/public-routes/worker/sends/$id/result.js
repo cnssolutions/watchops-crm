@@ -2,14 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { jsonError, requireBearer, readJson, WORKER_ACTOR } from "@/lib/worker-api.server";
 import { saveRecord, suppressContact } from "@/lib/crm-core.server";
+import { applySendResult } from "@/lib/worker-events";
 
 const Body = z.object({
-  status: z.enum(["sent", "failed", "bounced"]),
+  status: z.enum(["enrolled", "sent", "failed", "bounced"]),
   provider: z.string().max(60).optional(),
   provider_message_id: z.string().max(200).optional(),
   sent_at: z.string().max(40).optional(),
 });
-const FINAL = ["bounced", "complained", "opted_out", "replied", "failed", "stopped"];
 
 export const Route = createFileRoute("/api/public-routes/worker/sends/$id/result")({
   server: {
@@ -25,13 +25,15 @@ export const Route = createFileRoute("/api/public-routes/worker/sends/$id/result
         const send = await s.entities.Send.get(params.id).catch(() => null);
         if (!send) return jsonError(404, "not_found", "Send not found.");
         const r = parsed.data;
-        // Idempotent on send id + status; a late "sent" never overwrites a final outcome.
-        if (send.status === r.status || (r.status === "sent" && FINAL.includes(send.status))) return Response.json({ ok: true, duplicate: true, id: send.id, status: send.status });
-        const patch = { status: r.status, provider: r.provider, provider_message_id: r.provider_message_id };
-        if (r.status === "sent") patch.sent_at = r.sent_at ?? new Date().toISOString();
+        // Enrolled and sent are different states: an enrolled lead is not yet a sent message.
+        // applySendResult keeps late or repeated reports from moving a send backwards.
+        const next = applySendResult(send.status, r.status);
+        if (!next) return Response.json({ ok: true, duplicate: true, id: send.id, status: send.status });
+        const patch = { status: next, provider: r.provider, provider_message_id: r.provider_message_id };
+        if (next === "sent") patch.sent_at = r.sent_at ?? new Date().toISOString();
         await saveRecord(context, WORKER_ACTOR, "Send", send.id, patch, "result");
-        if (r.status === "bounced") await suppressContact(context, WORKER_ACTOR, send.contact_id, "bounced");
-        return Response.json({ ok: true, duplicate: false, id: send.id, status: r.status });
+        if (next === "bounced") await suppressContact(context, WORKER_ACTOR, send.contact_id, "bounced");
+        return Response.json({ ok: true, duplicate: false, id: send.id, status: next });
       },
     },
   },

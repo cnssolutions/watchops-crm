@@ -19,6 +19,7 @@
       "type": "string",
       "enum": [
         "queued",
+        "enrolled",
         "sent",
         "delivered",
         "bounced",

@@ -31,8 +31,16 @@ test("LEAD_UNSUBSCRIBED maps to opted_out", async () => {
   assert.equal(m.type, "opted_out");
 });
 
-test("EMAIL_SENT, opens and clicks are ignored, not forwarded", async () => {
-  for (const t of ["EMAIL_SENT", "FIRST_EMAIL_SENT", "EMAIL_OPEN", "EMAIL_LINK_CLICK", "LEAD_CATEGORY_UPDATED"]) {
+test("EMAIL_SENT and FIRST_EMAIL_SENT map to sent, keyed by the same reference as enrollment", async () => {
+  for (const t of ["EMAIL_SENT", "FIRST_EMAIL_SENT"]) {
+    const m = await mapSmartleadEvent({ event_type: t, campaign_id: 900001, to_email: lead }, { rawBodyHash: HASH });
+    assert.equal(m.type, "sent", t);
+    assert.equal(m.providerMessageId, await smartleadRef(900001, lead));
+  }
+});
+
+test("opens, clicks and category changes are ignored, not forwarded", async () => {
+  for (const t of ["EMAIL_OPEN", "EMAIL_LINK_CLICK", "LEAD_CATEGORY_UPDATED"]) {
     const m = await mapSmartleadEvent({ event_type: t, campaign_id: 900001, to_email: lead }, { rawBodyHash: HASH });
     assert.equal(m.ignored, true, t);
   }

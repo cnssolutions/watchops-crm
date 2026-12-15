@@ -5,7 +5,7 @@ import { mapSmartleadEvent } from "./providers/smartlead-events.js";
 import { json } from "./json.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
-const SUPPORTED_EVENTS = new Set(["delivered", "bounced", "complained", "opted_out", "replied"]);
+const SUPPORTED_EVENTS = new Set(["sent", "delivered", "bounced", "complained", "opted_out", "replied"]);
 
 // Builds the snake_case event the CRM's events route accepts. Only these fields are forwarded:
 // message content, headers, and other provider fields never leave the worker.

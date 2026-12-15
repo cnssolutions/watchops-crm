@@ -50,12 +50,12 @@ export function createSmartleadProvider({ apiKey, campaignMap, fetchImpl = fetch
 
       const body = await res.json().catch(() => null);
       if ((body?.added_count ?? 0) >= 1) {
-        return { providerMessageId: await smartleadRef(smartleadCampaignId, message.to) };
+        return { providerMessageId: await smartleadRef(smartleadCampaignId, message.to), state: "enrolled" };
       }
       // Already enrolled in this campaign (for example, after a lost response): the lead is in, so the send counts.
       const reasons = (body?.skipped_leads ?? []).map((s) => String(s?.reason ?? s?.message ?? ""));
       if (reasons.some((r) => DUPLICATE_REASON.test(r))) {
-        return { providerMessageId: await smartleadRef(smartleadCampaignId, message.to) };
+        return { providerMessageId: await smartleadRef(smartleadCampaignId, message.to), state: "enrolled" };
       }
       throw new PermanentSendError("Smartlead did not add the lead");
     },

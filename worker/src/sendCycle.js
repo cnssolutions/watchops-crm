@@ -29,7 +29,7 @@ export async function runSendCycle(env, deps = {}) {
   const config = loadConfig(env);
   // Live sending is off unless SENDING_ENABLED=true. When off, nothing is fetched or sent.
   if (!config.sendingEnabled) {
-    return { disabled: true, pages: 0, fetched: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
+    return { disabled: true, pages: 0, fetched: 0, enrolled: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
   }
   const senders = deps.senders ?? loadSenders(env);
   const client =
@@ -43,6 +43,7 @@ export async function runSendCycle(env, deps = {}) {
   const summary = {
     pages: 0,
     fetched: 0,
+    enrolled: 0,
     sent: 0,
     failed: 0,
     deferred: 0,
@@ -95,18 +96,24 @@ export async function runSendCycle(env, deps = {}) {
           body: message.body,
         });
         consecutiveTransient = 0;
-        await reportSafely(
-          client,
-          message.id,
-          {
-            status: "sent",
-            provider: provider.name,
-            provider_message_id: result.providerMessageId,
-            sent_at: new Date().toISOString(),
-          },
-          summary,
-        );
-        summary.sent += 1;
+        // "enrolled": the provider accepted the lead but has not sent yet. Its own event later confirms the send.
+        if (result.state === "enrolled") {
+          await reportSafely(client, message.id, { status: "enrolled", provider: provider.name, provider_message_id: result.providerMessageId }, summary);
+          summary.enrolled += 1;
+        } else {
+          await reportSafely(
+            client,
+            message.id,
+            {
+              status: "sent",
+              provider: provider.name,
+              provider_message_id: result.providerMessageId,
+              sent_at: new Date().toISOString(),
+            },
+            summary,
+          );
+          summary.sent += 1;
+        }
       } catch (err) {
         if (err instanceof PermanentSendError) {
           consecutiveTransient = 0;

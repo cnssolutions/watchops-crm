@@ -26,8 +26,8 @@ const ENV = {
 
 const RESULT_KEYS = new Set(["status", "provider", "provider_message_id", "sent_at"]); // result.js Body
 const EVENT_KEYS = new Set(["idempotency_key", "type", "send_id", "provider_message_id", "contact_id", "positive", "payload"]); // events.js Body
-const EVENT_TYPES = new Set(["delivered", "bounced", "complained", "opted_out", "replied"]); // events.js Body.type
-const RESULT_STATUSES = new Set(["sent", "failed", "bounced"]); // result.js Body.status
+const EVENT_TYPES = new Set(["sent", "delivered", "bounced", "complained", "opted_out", "replied"]); // events.js Body.type
+const RESULT_STATUSES = new Set(["enrolled", "sent", "failed", "bounced"]); // result.js Body.status
 
 // Synthetic queued send, shaped like the pending route's data item (pending.js).
 function syntheticQueuedSend() {
@@ -73,7 +73,7 @@ function createFakeCrm(queued, { pageSize = 200 } = {}) {
       for (const key of Object.keys(body)) {
         if (!RESULT_KEYS.has(key)) violations.push(`result has unknown key: ${key}`);
       }
-      // result.js: status is sent | failed | bounced; provider <= 60; provider_message_id <= 200; sent_at <= 40
+      // result.js: status is enrolled | sent | failed | bounced; provider <= 60; provider_message_id <= 200; sent_at <= 40
       if (!RESULT_STATUSES.has(body.status)) violations.push(`result status invalid: ${body.status}`);
       if (body.provider !== undefined && body.provider.length > 60) violations.push("provider too long");
       if (body.provider_message_id !== undefined && body.provider_message_id.length > 200) violations.push("provider_message_id too long");
