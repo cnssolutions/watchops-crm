@@ -26,6 +26,7 @@ const FIELDS = [
   ["cta_options", "Call to action options (one per line)", "lines"],
   ["rules_do", "Always (one per line)", "lines"],
   ["rules_dont", "Never (one per line)", "lines"],
+  ["confirmed_facts", "Confirmed facts Muse may state (one per line)", "lines"],
   ["claims_allowed", "Claims allowed (one per line)", "lines"],
   ["claims_forbidden", "Claims forbidden (one per line)", "lines"],
   ["unknown_facts", "Unknown facts to confirm (one per line; clear them before approving)", "lines"],

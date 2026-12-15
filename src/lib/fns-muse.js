@@ -4,6 +4,7 @@ import { chat, maxIterations } from "@tanstack/ai";
 import { requireUser } from "@/lib/auth-middleware";
 import { gatewayModel } from "@/lib/ai.server";
 import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError, crmRole, first } from "@/lib/crm-core.server";
+import { DraftSchema, draftEmail } from "@/lib/muse-draft";
 
 const TEXT = (max) => z.string().max(max);
 const LIST = (max, itemMax) => z.array(z.string().trim().max(itemMax)).max(max);
@@ -17,6 +18,7 @@ const PLAYBOOK_FIELDS = {
   claims_allowed: LIST(30, 300),
   claims_forbidden: LIST(30, 300),
   unknown_facts: LIST(40, 300),
+  confirmed_facts: LIST(40, 300),
 };
 
 // Seeds from what the team has stated. Anything not stated is listed as an unknown fact, not invented.
@@ -30,6 +32,7 @@ const SEEDS = {
     rules_dont: ["Do not promise a specific price or payout before an estimate or inspection.", "Do not state payment timing, fees or payout methods until confirmed."],
     claims_allowed: ["Buys eligible watches priced at $2,000 and up.", "Sellers can request an estimate."],
     claims_forbidden: ["Guaranteed prices.", "Instant or same-day payment (not confirmed).", "Best price in the market (no evidence)."],
+    confirmed_facts: ["Buys eligible watches priced at $2,000 and up.", "Sellers request an estimate to start."],
     unknown_facts: [
       "What makes a watch eligible (brands, condition, papers, box).",
       "Estimate turnaround time.",
@@ -37,14 +40,23 @@ const SEEDS = {
       "Fees or commission.",
       "Shipping, pickup or drop-off options.",
       "Whether the $2,000 minimum is strict.",
+      "Terms, dates, budget and eligibility of the $200 Marketplace promotion.",
     ],
-    promotions: [],
+    promotions: [
+      {
+        title: "$200 Marketplace promotion",
+        body: "[Terms not yet confirmed]",
+        status: "draft",
+        notes: "Seller acquisition idea. Stays in draft until the terms are approved.",
+      },
+    ],
   },
   "The Corsa Collection": {
     audience: "Prospective buyers asking about watches for sale.",
     positioning: "The Corsa Collection markets watch inventory and answers buyer inquiries.",
     voice: "Knowledgeable, warm and direct. Specific about what is available.",
     cta_options: ["Ask about this watch"],
+    confirmed_facts: ["Markets watch inventory.", "Handles buyer inquiries."],
     rules_do: ["Answer buyer inquiries directly and specifically.", "Describe only inventory that is confirmed in stock."],
     rules_dont: ["Do not describe a watch's condition, authenticity or price unless confirmed.", "Do not promise availability, holds or discounts."],
     claims_allowed: ["Markets watch inventory.", "Answers buyer inquiries."],
@@ -57,14 +69,7 @@ const SEEDS = {
       "Shipping and insurance.",
       "How inventory is kept current.",
     ],
-    promotions: [
-      {
-        title: "$200 Marketplace promotion",
-        body: "[Details not yet provided]",
-        status: "draft",
-        notes: "Brand not confirmed. Terms, dates and eligibility unknown. Keep as a draft until confirmed.",
-      },
-    ],
+    promotions: [],
   },
 };
 
@@ -179,13 +184,6 @@ async function loadTask(context, id) {
   return task;
 }
 
-const DraftSchema = z.object({
-  subject: z.string().max(200),
-  body: z.string().max(4000),
-  facts_used: z.array(z.string().max(300)).max(20),
-  facts_needed: z.array(z.string().max(300)).max(20),
-});
-
 // Reads the brand's playbook, approved examples and saved corrections, then drafts one email for review.
 export const runEmailDraftTask = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ task_id: z.string().max(64), goal: z.string().trim().max(400).optional() }))
@@ -203,48 +201,24 @@ export const runEmailDraftTask = createServerFn({ method: "POST" }).middleware([
     const examples = (await s.entities.ApprovedExample.filter({ brand_id: brand.id, kind: "email", status: "active" }, { sort: "-created_date", limit: 5 })).items;
     const corrections = (await s.entities.MuseCorrection.filter({ brand_id: brand.id, status: "active" }, { sort: "-created_date", limit: 20 })).items;
 
-    const list = (xs) => (xs?.length ? xs.map((x) => `- ${x}`).join("\n") : "- (none)");
-    const prompt = [
-      `Brand: ${brand.name}`,
-      `Task: ${task.title}`,
-      task.description ? `Task details: ${task.description}` : "",
-      data.goal ? `Goal: ${data.goal}` : "",
-      "",
-      "PLAYBOOK",
-      `Audience: ${playbook.audience || "(not set)"}`,
-      `Positioning: ${playbook.positioning || "(not set)"}`,
-      `Voice: ${playbook.voice || "(not set)"}`,
-      `CTA options: ${(playbook.cta_options ?? []).join(" | ") || "(none)"}`,
-      "Do:", list(playbook.rules_do),
-      "Don't:", list(playbook.rules_dont),
-      "Allowed claims:", list(playbook.claims_allowed),
-      "Forbidden claims:", list(playbook.claims_forbidden),
-      "Facts not yet confirmed (do not state these as facts):", list(playbook.unknown_facts),
-      "",
-      "APPROVED EXAMPLES (match this style, do not copy)",
-      examples.length ? examples.map((e) => `Title: ${e.title}\n${e.body}`).join("\n---\n") : "(none yet)",
-      "",
-      "LEARNED CORRECTIONS (apply these)",
-      corrections.length ? corrections.map((c) => `- ${c.reason || "Corrected wording"}: prefer "${c.corrected}"`).join("\n") : "(none yet)",
-      "",
-      "Write one email. Use only facts from the playbook and task. Where a needed fact is missing, use a bracketed placeholder such as [turnaround time] and list it in facts_needed. Never invent prices, timelines, guarantees or availability.",
-      "Return subject, body, facts_used (facts from the playbook you relied on) and facts_needed.",
-    ].filter((line) => line !== undefined).join("\n");
-
-    const draft = await chat({
-      adapter: gatewayModel(context.getBase44()),
-      threadId: `task-${task.id}`,
-      messages: [{ role: "user", content: prompt }],
-      systemPrompts: ["You are Muse, the email drafting agent for a marketing team. Drafts go to a person for review and are never sent automatically."],
-      outputSchema: DraftSchema,
-      agentLoopStrategy: maxIterations(1),
+    const draft = await draftEmail({
+      brand,
+      task,
+      playbook,
+      playbookStatus,
+      examples,
+      corrections,
+      goal: data.goal,
+      run: (prompt) =>
+        chat({
+          adapter: gatewayModel(context.getBase44()),
+          threadId: `task-${task.id}`,
+          messages: [{ role: "user", content: prompt }],
+          systemPrompts: ["You are Muse, the email drafting agent for a marketing team. Drafts go to a person for review and are never sent automatically."],
+          outputSchema: DraftSchema,
+          agentLoopStrategy: maxIterations(1),
+        }),
     });
-
-    const notes = [
-      playbookStatus === "draft" ? "Warning: drafted from an unapproved playbook." : "",
-      draft.facts_used.length ? `Facts used: ${draft.facts_used.join("; ")}` : "",
-      draft.facts_needed.length ? `Facts needed: ${draft.facts_needed.join("; ")}` : "",
-    ].filter(Boolean).join("\n");
 
     return saveRecord(context, actorOf(user), "AgentTask", task.id, {
       status: "in_progress",
@@ -252,7 +226,7 @@ export const runEmailDraftTask = createServerFn({ method: "POST" }).middleware([
       playbook_status: playbookStatus,
       output_subject: draft.subject,
       output_body: draft.body,
-      output_notes: notes,
+      output_notes: draft.notes,
       drafted_at: new Date().toISOString(),
     }, "muse_draft");
   });

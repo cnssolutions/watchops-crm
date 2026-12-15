@@ -92,6 +92,13 @@
     },
     "approved_at": {
       "type": "string"
+    },
+    "confirmed_facts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Facts Muse may state as true"
     }
   },
   "required": [
