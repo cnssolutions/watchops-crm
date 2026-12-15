@@ -31,3 +31,9 @@ export async function verifySignature(secret, body, signature) {
   const expected = await hmacSha256Hex(secret, body);
   return timingSafeEqual(expected, signature.trim().toLowerCase());
 }
+
+// SHA-256 as hex. Used to build provider references without putting addresses in identifiers.
+export async function sha256Hex(message) {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(message));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

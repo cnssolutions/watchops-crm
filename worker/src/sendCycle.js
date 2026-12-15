@@ -19,7 +19,7 @@ export function toOutboundMessage(item, senders) {
   if (!isEmailAddress(to) || typeof from !== "string") return null;
   if (typeof subject !== "string" || subject.length === 0 || subject.length > MAX_SUBJECT_LENGTH || /[\r\n]/.test(subject)) return null;
   if (typeof body !== "string" || body.length === 0 || body.length > MAX_BODY_LENGTH) return null;
-  return { id: item.id, to, from, subject, body };
+  return { id: item.id, campaignId: typeof item.campaign_id === "string" ? item.campaign_id : null, to, from, subject, body };
 }
 
 // One pass of the sender. Follows next_cursor across pages, up to maxPerRun sends.
@@ -38,7 +38,7 @@ export async function runSendCycle(env, deps = {}) {
       baseUrl: config.baseUrl,
       token: requireSecret(env, "WORKER_API_TOKEN"),
     });
-  const provider = deps.provider ?? getProvider(config.providerName);
+  const provider = deps.provider ?? getProvider(config.providerName, env);
 
   const summary = {
     pages: 0,
@@ -87,6 +87,8 @@ export async function runSendCycle(env, deps = {}) {
       try {
         const result = await provider.send({
           idempotencyKey: `send:${message.id}`,
+          sendId: message.id,
+          campaignId: message.campaignId,
           to: message.to,
           from: message.from,
           subject: message.subject,

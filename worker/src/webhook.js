@@ -1,6 +1,7 @@
 import { createBase44Client } from "./base44Client.js";
 import { loadConfig, requireSecret } from "./config.js";
-import { verifySignature } from "./crypto.js";
+import { sha256Hex, timingSafeEqual, verifySignature } from "./crypto.js";
+import { mapSmartleadEvent } from "./providers/smartlead-events.js";
 import { json } from "./json.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -70,6 +71,11 @@ export async function handleProviderWebhook(request, env, deps = {}) {
     return json({ error: "unsupported_event" }, 422);
   }
 
+  return forwardEvent(event, env, deps);
+}
+
+// Sends a normalized event to the CRM. Shared by every provider webhook.
+export async function forwardEvent(event, env, deps = {}) {
   const client =
     deps.client ??
     createBase44Client({
@@ -88,4 +94,35 @@ export async function handleProviderWebhook(request, env, deps = {}) {
   }
 
   return json({ accepted: true }, 202);
+}
+
+// Smartlead cannot sign requests, so its webhook URL carries a secret token instead.
+// The token is compared in constant time. Events the CRM doesn't use are acknowledged with 202 so they are not retried.
+export async function handleSmartleadWebhook(request, env, token, deps = {}) {
+  let expected;
+  try {
+    expected = requireSecret(env, "SMARTLEAD_WEBHOOK_TOKEN");
+  } catch {
+    return json({ error: "not_configured" }, 503);
+  }
+  if (!timingSafeEqual(expected, token ?? "")) return json({ error: "not_found" }, 404);
+
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
+
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+
+  const mapped = await mapSmartleadEvent(payload, { rawBodyHash: await sha256Hex(raw) });
+  if (mapped.ignored) return json({ accepted: true, ignored: mapped.reason }, 202);
+
+  const event = normalizeEvent(mapped);
+  if (!event) return json({ accepted: true, ignored: "unusable" }, 202);
+  return forwardEvent(event, env, deps);
 }

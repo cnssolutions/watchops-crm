@@ -11,6 +11,8 @@
     "BASE44_API_URL": "",
     // Keep "false" until the scoped mock test has passed and live sending is approved.
     "SENDING_ENABLED": "false",
+    // Smartlead: JSON map of CRM campaign id -> Smartlead campaign id. Secrets: SMARTLEAD_API_KEY, SMARTLEAD_WEBHOOK_TOKEN.
+    "SMARTLEAD_CAMPAIGN_MAP": "",
     // Optional comma-separated send ids. Empty means no allowlist.
     "ALLOWED_SEND_IDS": "",
     "PROVIDER": "mock",
