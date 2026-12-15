@@ -6,6 +6,7 @@ import { base44 } from "@/api/base44Client";
 import PageHeader from "@/components/crm/PageHeader";
 import PostCard from "@/components/crm/calendar/PostCard";
 import PostDialog from "@/components/crm/calendar/PostDialog";
+import ScheduleFromAssetDialog from "@/components/crm/calendar/ScheduleFromAssetDialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/AuthContext";
 import { useBrand, withBrand } from "@/lib/brand-context";
@@ -13,7 +14,7 @@ import { can } from "@/lib/permissions";
 import { useStaff } from "@/lib/use-staff";
 
 export const Route = createFileRoute("/_authed/calendar")({
-  head: () => ({ meta: [{ title: "Content Calendar · Marketing CRM" }] }),
+  head: () => ({ meta: [{ title: "Publishing Calendar · Marketing CRM" }] }),
   component: CalendarPage,
 });
 
@@ -52,13 +53,14 @@ function CalendarPage() {
   const card = (p) => <PostCard key={p.id} post={p} brandName={brandName(p.brand_id)} ownerName={nameOf(p.owner_id)} onOpen={() => setEditing(p)} />;
   return (
     <div>
-      <PageHeader title="Content Calendar" subtitle="Every post has an owner, a date and a call to action. Publishing needs approval from someone other than the author.">
+      <PageHeader title="Publishing Calendar" subtitle="Each platform version has its own caption, date and approval. Publishing needs approval from someone other than the author. Record the live link after posting manually.">
         <Button variant="outline" size="icon" onClick={() => setOffset(offset - 1)}><ChevronLeft className="h-4 w-4" /></Button>
         <span className="text-sm font-medium">{start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} to {new Date(end - 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
         <Button variant="outline" size="icon" onClick={() => setOffset(offset + 1)}><ChevronRight className="h-4 w-4" /></Button>
-        {canEdit && <Button disabled={!b.brandId} onClick={() => setCreating(true)}>New post</Button>}
+        {canEdit && <ScheduleFromAssetDialog brandId={b.brandId} label="Schedule from asset" />}
+        {canEdit && <Button variant="outline" disabled={!b.brandId} onClick={() => setCreating(true)}>New post</Button>}
       </PageHeader>
-      {b.isAll && <p className="mb-3 text-xs text-muted-foreground">Select a single brand to create posts.</p>}
+      {b.isAll && <p className="mb-3 text-xs text-muted-foreground">Select a single brand to create or schedule posts.</p>}
       <div className="grid gap-3 md:grid-cols-7">
         {DAYS.map((d, i) => {
           const day = new Date(start.getTime() + i * 864e5);
