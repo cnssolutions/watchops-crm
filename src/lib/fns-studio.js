@@ -133,12 +133,10 @@ export const saveAssetCopy = createServerFn({ method: "POST" }).middleware([requ
       hooks: z.array(z.string().trim().max(200)).max(10),
       script: z.string().max(4000),
       editing_notes: z.string().max(2000),
-      captions: z.object({
-        instagram: z.string().max(2200),
-        tiktok: z.string().max(2200),
-        youtube_shorts: z.string().max(2200),
-        facebook: z.string().max(2200),
-      }),
+      shot_list: z.array(ShotSchema).max(30).default([]),
+      on_screen_captions: z.array(z.string().max(120)).max(30).default([]),
+      canva_cover_brief: z.string().max(1000).default(""),
+      captions: captionsSchema,
     }),
   )
   .handler(async ({ data, context }) => {
@@ -149,11 +147,23 @@ export const saveAssetCopy = createServerFn({ method: "POST" }).middleware([requ
     return saveRecord(context, actorOf(context.user), "ContentAsset", asset_id, fields, "save_copy");
   });
 
+const ShotSchema = z.object({
+  shot: z.number().int().min(1).max(30),
+  visual: z.string().max(400),
+  duration_s: z.number().min(0).max(60),
+  on_screen_text: z.string().max(120),
+});
+
+const captionsSchema = z.object({ instagram: z.string().max(2200), tiktok: z.string().max(2200), youtube_shorts: z.string().max(2200), facebook: z.string().max(2200) });
+
 const DraftSchema = z.object({
-  hooks: z.array(z.string()).max(5),
-  script: z.string(),
-  editing_notes: z.string(),
-  captions: z.object({ instagram: z.string(), tiktok: z.string(), youtube_shorts: z.string(), facebook: z.string() }),
+  hooks: z.array(z.string().max(200)).max(5),
+  script: z.string().max(4000),
+  shot_list: z.array(ShotSchema).max(30),
+  on_screen_captions: z.array(z.string().max(120)).max(30),
+  canva_cover_brief: z.string().max(1000),
+  editing_notes: z.string().max(2000),
+  captions: captionsSchema,
 });
 
 // Muse drafts hooks, a script, captions and editing notes from the brief. Output is a draft for a person to accept.
@@ -163,23 +173,27 @@ export const draftContentPackage = createServerFn({ method: "POST" }).middleware
     assertCan(context.user, "content");
     const asset = await loadAsset(context, data.asset_id);
     const brand = await svc(context).entities.Brand.get(asset.brand_id);
+    // Works from the brief alone: no uploaded footage is needed to plan the shoot or edit.
     const prompt = [
       `Brand: ${brand.name}`,
       `Asset: ${asset.name} (${asset.type})`,
       `Brief: ${asset.brief || "(none given)"}`,
       data.goal ? `Goal for this piece: ${data.goal}` : "",
-      "Write for the four platforms: Instagram, TikTok, YouTube Shorts, Facebook.",
-      "Use only facts from the brief. Do not invent prices, stock, sales results, testimonials or guarantees.",
-      "Hooks: 3 to 5 opening lines of under 15 words each.",
-      "Script: a short spoken or on-screen script with beats in order.",
+      "Format: a 9:16 vertical Reel of 20 to 40 seconds, for Instagram and Facebook, with the same story adapted for TikTok and YouTube Shorts.",
+      "Use only facts from the brief. Do not invent prices, stock, sales results, testimonials, timelines or guarantees. If the brief lacks a fact, write a bracketed placeholder such as [fact to confirm] instead.",
+      "Hooks: 3 to 5 opening lines of under 15 words each. The first hook is the one shown in the first 2 seconds.",
+      "Script: the spoken or voiceover script, in beats.",
+      "Shot list: 4 to 10 shots in order. For each: what the viewer sees, how many seconds, and any on-screen text. Note where the shot could be filmed by a person or sourced from existing footage.",
+      "On-screen captions: the text overlays in order, short enough to read in one glance.",
+      "Canva cover brief: the cover graphic in one paragraph. Give the headline, the supporting line, the visual subject, the layout, and the brand colors to use if known.",
+      "Editing notes: pacing, cuts, music, and what to avoid.",
       "Captions: one per platform, each suited to its audience and under 2200 characters.",
-      "Editing notes: pacing, shots to capture or cut, text overlays, and audio.",
     ].filter(Boolean).join("\n");
     const draft = await chat({
       adapter: gatewayModel(context.getBase44()),
       threadId: `asset-${asset.id}`,
       messages: [{ role: "user", content: prompt }],
-      systemPrompts: ["You are Muse, the content drafting agent for a watch brand's marketing team. You write drafts for a human to review."],
+      systemPrompts: ["You are Muse, the content drafting agent for a watch brand's marketing team. You write production plans and drafts for a human to review before anything is shot, edited or published."],
       outputSchema: DraftSchema,
       agentLoopStrategy: maxIterations(1),
     });
