@@ -1,0 +1,119 @@
+{
+  "name": "BrandPlaybook",
+  "type": "object",
+  "properties": {
+    "brand_id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "approved",
+        "archived"
+      ],
+      "default": "draft"
+    },
+    "audience": {
+      "type": "string"
+    },
+    "positioning": {
+      "type": "string"
+    },
+    "voice": {
+      "type": "string"
+    },
+    "cta_options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rules_do": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rules_dont": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claims_allowed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claims_forbidden": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unknown_facts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Facts still to confirm before this playbook is approved"
+    },
+    "promotions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "author_id": {
+      "type": "string"
+    },
+    "approved_by": {
+      "type": "string"
+    },
+    "approved_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "brand_id"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.brand_id": {
+            "$in": "{{user.data.brand_ids}}"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
