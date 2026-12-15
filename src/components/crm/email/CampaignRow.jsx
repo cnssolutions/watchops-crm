@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -20,7 +21,7 @@ export default function CampaignRow({ c, user, ownerName, counts }) {
   const m = (to, label, variant = "outline") => <Button size="sm" variant={variant} disabled={move.isPending} onClick={() => move.mutate({ id: c.id, to })}>{label}</Button>;
   return (
     <TableRow>
-      <TableCell className="font-medium">{c.name}</TableCell>
+      <TableCell className="font-medium"><Link to="/campaign/$id" params={{ id: c.id }} className="underline-offset-2 hover:underline">{c.name}</Link></TableCell>
       <TableCell className="max-w-48 text-sm">
         <div className="truncate">{c.list_source || "—"}</div>
         <Badge variant={c.list_source_verified ? "default" : "secondary"} className="mt-1">{c.list_source_verified ? "Verified" : "Not verified"}</Badge>

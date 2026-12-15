@@ -17,6 +17,7 @@
         "Instagram",
         "TikTok",
         "YouTube",
+        "YouTube Shorts",
         "Facebook",
         "LinkedIn",
         "Other"
@@ -68,6 +69,10 @@
     },
     "approved_by": {
       "type": "string"
+    },
+    "caption": {
+      "type": "string",
+      "description": "Caption for this platform version"
     }
   },
   "required": [
