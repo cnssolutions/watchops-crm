@@ -13,6 +13,16 @@ function parseBoundedInt(value, fallback, min, max, name) {
   return parsed;
 }
 
+// Comma-separated send ids. Returns null when unset, meaning no allowlist.
+function parseIdList(value) {
+  if (value === undefined || value.trim() === "") return null;
+  const ids = value.split(",").map((s) => s.trim()).filter(Boolean);
+  if (ids.length === 0 || ids.some((id) => id.length > 64)) {
+    throw new ConfigError("ALLOWED_SEND_IDS must be a comma-separated list of ids up to 64 characters");
+  }
+  return new Set(ids);
+}
+
 // Reads non-secret settings from the Worker environment and validates them.
 export function loadConfig(env) {
   const baseUrl = (env.BASE44_API_URL ?? "").trim();
@@ -25,6 +35,10 @@ export function loadConfig(env) {
 
   return {
     baseUrl: baseUrl.replace(/\/+$/, ""),
+    // Live sending is off unless SENDING_ENABLED is exactly "true".
+    sendingEnabled: (env.SENDING_ENABLED ?? "false").trim() === "true",
+    // Optional allowlist of send ids. When set, the worker sends only those ids and leaves others queued.
+    allowedSendIds: parseIdList(env.ALLOWED_SEND_IDS),
     providerName: (env.PROVIDER ?? "mock").trim(),
     maxPerRun: parseBoundedInt(env.MAX_PER_RUN, DEFAULT_MAX_PER_RUN, 1, 1000, "MAX_PER_RUN"),
     maxConsecutiveFailures: parseBoundedInt(

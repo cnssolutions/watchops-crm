@@ -6,7 +6,6 @@
   "description": "Sending worker for The Watch Offer CRM: pulls approved sends from the Base44 API, delivers through a provider, and forwards provider events back.",
   "scripts": {
     "test": "node --test",
-    "smoke:staging": "node scripts/staging-smoke.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

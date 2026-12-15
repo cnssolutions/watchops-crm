@@ -36,7 +36,11 @@ The worker returns 422 (stop retrying) only when the CRM rejects the event as un
 
 - `test/contract.test.js`: one synthetic queued send through a fake CRM with the CRM's validation rules: pending, mock provider, result update, signed event callback.
 - `test/event-retry.test.js`: partial failures and retries against an in-memory CRM store.
-- `scripts/staging-smoke.js` (`npm run smoke:staging`): runs the same steps against a staging CRM. It forces the mock provider, touches only the one synthetic send for `SMOKE_CONTACT_EMAIL`, and refuses to run unless `STAGING_CONFIRM=yes` and the host contains `staging`. The worker API can't read a send or contact back, so suppression and event records must be checked in the CRM screens. The smoke test has not been run yet (see the PR).
+- `test/scoped-mock-test.test.js`: the pre-launch mock test. It uses one fake contact and one test send, with `ALLOWED_SEND_IDS` limited to that send. The test checks that sending is off by default, that only the test send is sent and reported, that other queued sends are untouched, and that the test send's delivered event changes only that send and the fake contact. It runs the current CRM logic (`src/lib/worker-events.js`) against an in-memory store. It does not reach the live Base44 app.
+
+### Live sending switch
+
+Sending is off by default. The cron does nothing unless `SENDING_ENABLED` is exactly `true`. `ALLOWED_SEND_IDS` is an optional comma-separated allowlist. When set, the worker sends only those ids and leaves all other queued sends alone. Keep sending off until the mock test passes and you approve live sending.
 
 ## Local development
 
@@ -54,6 +58,8 @@ Non-secret settings live in `wrangler.jsonc` under `vars`:
 | Name | Purpose | Default |
 | --- | --- | --- |
 | `BASE44_API_URL` | Base address of the CRM app, https only | empty (required) |
+| `SENDING_ENABLED` | Live sending switch; must be exactly `true` to send | `false` |
+| `ALLOWED_SEND_IDS` | Comma-separated send ids the worker may send; empty means no allowlist | empty |
 | `PROVIDER` | Provider adapter to use | `mock` |
 | `MAX_PER_RUN` | Maximum sends per cron run (1–1000) | `100` |
 | `MAX_CONSECUTIVE_FAILURES` | Transient failures in a row before the run stops | `5` |

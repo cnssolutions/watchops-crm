@@ -9,6 +9,7 @@ const SENDERS = { "watch-offer": "The Watch Offer <offers@example.test>" };
 const ENV = {
   BASE44_API_URL: "https://app.example.test",
   WORKER_API_TOKEN: "worker-token-value",
+  SENDING_ENABLED: "true",
   MAX_PER_RUN: "50",
   MAX_CONSECUTIVE_FAILURES: "3",
 };

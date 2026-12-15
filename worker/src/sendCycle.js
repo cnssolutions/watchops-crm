@@ -27,6 +27,10 @@ export function toOutboundMessage(item, senders) {
 // so the send stays queued and the next run retries it. A run of transient failures stops the cycle.
 export async function runSendCycle(env, deps = {}) {
   const config = loadConfig(env);
+  // Live sending is off unless SENDING_ENABLED=true. When off, nothing is fetched or sent.
+  if (!config.sendingEnabled) {
+    return { disabled: true, pages: 0, fetched: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
+  }
   const senders = deps.senders ?? loadSenders(env);
   const client =
     deps.client ??
@@ -66,6 +70,12 @@ export async function runSendCycle(env, deps = {}) {
         continue;
       }
       seen.add(item.id);
+
+      // Outside the allowlist: not sent and not reported, so the send stays queued.
+      if (config.allowedSendIds && !config.allowedSendIds.has(item.id)) {
+        summary.skipped += 1;
+        continue;
+      }
 
       const message = toOutboundMessage(item, senders);
       if (!message) {
