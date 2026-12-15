@@ -14,7 +14,21 @@
 //   stopQueuedSends(contactId)
 //   findAgentTask({ kind, linked_record }), createAgentTask(data)
 
-export const EVENT_TYPES = ["delivered", "bounced", "complained", "opted_out", "replied"];
+export const EVENT_TYPES = ["sent", "delivered", "bounced", "complained", "opted_out", "replied"];
+
+// Send status changes reported by the worker's result route, or by a provider "sent" event.
+// Returns the new status, or null when the report changes nothing.
+//   queued    -> enrolled   provider accepted the lead; the message is not sent yet
+//   queued or enrolled -> sent   the message left the provider (its own event, or a direct send)
+//   queued -> failed        permanent failure
+// A late report never moves a send backwards or overwrites a final outcome.
+export function applySendResult(current, reported) {
+  if (reported === "enrolled") return current === "queued" ? "enrolled" : null;
+  if (reported === "sent") return current === "queued" || current === "enrolled" ? "sent" : null;
+  if (reported === "failed") return current === "queued" ? "failed" : null;
+  if (reported === "bounced") return current === "bounced" ? null : "bounced";
+  return null;
+}
 
 const SEND_STATUS_FOR = { delivered: "delivered", bounced: "bounced", complained: "complained", opted_out: "opted_out", replied: "replied" };
 const FINAL_SEND_STATUSES = ["bounced", "complained", "opted_out", "replied", "failed", "stopped"];
@@ -92,6 +106,19 @@ export async function applyProviderEvent(event, store) {
 function planSteps(event, send, contactId, contact, brandId, store) {
   const type = event.type;
   const steps = [];
+
+  if (type === "sent") {
+    if (send && applySendResult(send.status, "sent")) {
+      steps.push([
+        "send_status",
+        async () => {
+          const next = applySendResult(send.status, "sent");
+          if (next) await store.updateSend(send.id, { status: next });
+        },
+      ]);
+    }
+    return steps;
+  }
 
   const newStatus = SEND_STATUS_FOR[type];
   const skipDelivered = type === "delivered" && FINAL_SEND_STATUSES.includes(send?.status);

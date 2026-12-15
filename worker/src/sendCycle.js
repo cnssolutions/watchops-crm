@@ -19,7 +19,7 @@ export function toOutboundMessage(item, senders) {
   if (!isEmailAddress(to) || typeof from !== "string") return null;
   if (typeof subject !== "string" || subject.length === 0 || subject.length > MAX_SUBJECT_LENGTH || /[\r\n]/.test(subject)) return null;
   if (typeof body !== "string" || body.length === 0 || body.length > MAX_BODY_LENGTH) return null;
-  return { id: item.id, to, from, subject, body };
+  return { id: item.id, campaignId: typeof item.campaign_id === "string" ? item.campaign_id : null, to, from, subject, body };
 }
 
 // One pass of the sender. Follows next_cursor across pages, up to maxPerRun sends.
@@ -29,7 +29,7 @@ export async function runSendCycle(env, deps = {}) {
   const config = loadConfig(env);
   // Live sending is off unless SENDING_ENABLED=true. When off, nothing is fetched or sent.
   if (!config.sendingEnabled) {
-    return { disabled: true, pages: 0, fetched: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
+    return { disabled: true, pages: 0, fetched: 0, enrolled: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
   }
   const senders = deps.senders ?? loadSenders(env);
   const client =
@@ -38,11 +38,12 @@ export async function runSendCycle(env, deps = {}) {
       baseUrl: config.baseUrl,
       token: requireSecret(env, "WORKER_API_TOKEN"),
     });
-  const provider = deps.provider ?? getProvider(config.providerName);
+  const provider = deps.provider ?? getProvider(config.providerName, env);
 
   const summary = {
     pages: 0,
     fetched: 0,
+    enrolled: 0,
     sent: 0,
     failed: 0,
     deferred: 0,
@@ -87,24 +88,32 @@ export async function runSendCycle(env, deps = {}) {
       try {
         const result = await provider.send({
           idempotencyKey: `send:${message.id}`,
+          sendId: message.id,
+          campaignId: message.campaignId,
           to: message.to,
           from: message.from,
           subject: message.subject,
           body: message.body,
         });
         consecutiveTransient = 0;
-        await reportSafely(
-          client,
-          message.id,
-          {
-            status: "sent",
-            provider: provider.name,
-            provider_message_id: result.providerMessageId,
-            sent_at: new Date().toISOString(),
-          },
-          summary,
-        );
-        summary.sent += 1;
+        // "enrolled": the provider accepted the lead but has not sent yet. Its own event later confirms the send.
+        if (result.state === "enrolled") {
+          await reportSafely(client, message.id, { status: "enrolled", provider: provider.name, provider_message_id: result.providerMessageId }, summary);
+          summary.enrolled += 1;
+        } else {
+          await reportSafely(
+            client,
+            message.id,
+            {
+              status: "sent",
+              provider: provider.name,
+              provider_message_id: result.providerMessageId,
+              sent_at: new Date().toISOString(),
+            },
+            summary,
+          );
+          summary.sent += 1;
+        }
       } catch (err) {
         if (err instanceof PermanentSendError) {
           consecutiveTransient = 0;

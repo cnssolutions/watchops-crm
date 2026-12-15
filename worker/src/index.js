@@ -1,6 +1,6 @@
 import { json } from "./json.js";
 import { runSendCycle } from "./sendCycle.js";
-import { handleProviderWebhook } from "./webhook.js";
+import { handleProviderWebhook, handleSmartleadWebhook } from "./webhook.js";
 
 export default {
   async fetch(request, env) {
@@ -12,6 +12,11 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/webhooks/provider") {
       return handleProviderWebhook(request, env);
+    }
+
+    const smartlead = url.pathname.match(/^\/webhooks\/smartlead\/([^/]+)$/);
+    if (request.method === "POST" && smartlead) {
+      return handleSmartleadWebhook(request, env, decodeURIComponent(smartlead[1]));
     }
 
     return json({ error: "not_found" }, 404);
