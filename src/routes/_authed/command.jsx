@@ -12,6 +12,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useBrand } from '@/lib/brand-context';
 import { useStaff } from '@/lib/use-staff';
+import { useAuth } from '@/lib/AuthContext';
+import { COMMAND_POLL_MS } from '@/lib/command-refresh';
+import { useCommandUnread } from '@/lib/use-command-unread';
 import { useAction } from '@/lib/use-action';
 import { getCommandCenter, saveCommandTask, postCommandMessage } from '@/lib/fns-command';
 import { PLAYBOOKS, ROLE_LANES, TASK_CATEGORIES } from '@/lib/playbooks';
@@ -28,21 +31,24 @@ const catLabel = (c) => TASK_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
 function CommandCenter() {
   const b = useBrand();
   const { staff, nameOf } = useStaff();
+  const { user } = useAuth();
   const [tab, setTab] = useState('queue');
   const [checked, setChecked] = useState({});
   const [task, setTask] = useState({ title: '', description: '', category: 'posting', priority: 'normal', assignee_id: '', file_url: '', due_at: '' });
   const [msg, setMsg] = useState({ body: '', kind: 'chat' });
   const getFn = useServerFn(getCommandCenter);
-  const { data, isLoading } = useQuery({ queryKey: ['command'], queryFn: () => getFn(), refetchInterval: 20000 });
+  const { data, isLoading } = useQuery({ queryKey: ['command'], queryFn: () => getFn(), refetchInterval: COMMAND_POLL_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always' });
+  const unread = useCommandUnread(data?.messages, tab === 'chat', user?.id);
   const saveTask = useAction(saveCommandTask, { keys: ['command'], success: 'Task saved.', onDone: () => setTask({ ...task, title: '', description: '', file_url: '' }) });
   const postMsg = useAction(postCommandMessage, { keys: ['command'], success: 'Posted.', onDone: () => setMsg({ ...msg, body: '' }) });
   const tasks = data?.tasks ?? [];
-  const moveTask = (t, status) => saveTask.mutate({ id: t.id, title: t.title, category: t.category, status, priority: t.priority, assignee_id: t.assignee_id || undefined, assignee_label: t.assignee_label || undefined });
+  const moveTaskAction = useAction(saveCommandTask, { keys: ['command'], success: 'Task saved.' });
+  const moveTask = (t, status) => moveTaskAction.mutate({ id: t.id, title: t.title, category: t.category, status, priority: t.priority, assignee_id: t.assignee_id || undefined, assignee_label: t.assignee_label || undefined });
 
   return (
     <div>
       <PageHeader title='Command Center' subtitle='One station for every Muse account: task queue, posting pipeline, chat/notes, approvals, files/status, playbooks and the PIN vault. Production cold outreach is PAUSED; nothing publishes without Connor approval.' />
-      <div className='mb-4 flex flex-wrap gap-2'>{TABS.map(([k, label]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{label}{k === 'approvals' && data ? ' (' + (data.approvals.campaigns.length + data.approvals.posts.length + data.approvals.assets.length + tasks.filter((t) => t.status === 'review').length) + ')' : ''}</Button>)}</div>
+      <div className='mb-4 flex flex-wrap gap-2'>{TABS.map(([k, label]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{label}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}{k === 'approvals' && data ? ' (' + (data.approvals.campaigns.length + data.approvals.posts.length + data.approvals.assets.length + tasks.filter((t) => t.status === 'review').length) + ')' : ''}</Button>)}</div>
       {isLoading && tab !== 'vault' && tab !== 'playbooks' && <p className='text-sm text-muted-foreground'>Loading…</p>}
 
       {tab === 'queue' && (

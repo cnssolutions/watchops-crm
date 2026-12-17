@@ -5,12 +5,14 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { PLAYBOOKS, TASK_CATEGORIES } from '@/lib/playbooks';
+import { startCommandPolling } from '@/lib/command-refresh';
+import { useCommandUnread } from '@/lib/use-command-unread';
 
 const KEY = 'muse_session_token';
-async function api(action, body = {}, token) {
-  const res = await fetch('/api/public-routes/muse', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ action, ...body }) });
+async function api(action, body = {}, token, signal) {
+  const res = await fetch('/api/public-routes/muse', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ action, ...body }) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { status: res.status });
   return data;
 }
 const catLabel = (c) => TASK_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
@@ -29,9 +31,34 @@ export default function MusePortal() {
   const [post, setPost] = useState({ brand_id: '', title: '', platform: 'Instagram', caption: '', scheduled_at: '' });
   const [vault, setVault] = useState({ status: null, pin: '', token: null, entries: [], revealed: {} });
   const [busy, setBusy] = useState(false);
-  async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); return r; } catch (e) { toast.error(e.message); if (/Session expired|Log in/.test(e.message)) { localStorage.removeItem(KEY); setToken(null); setData(null); } return null; } finally { setBusy(false); } }
-  async function load(t = token) { if (!t) return; const d = await run(() => api('command', {}, t)); if (d) setData(d); }
-  useEffect(() => { load(); }, []);
+  async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); return r; } catch (e) { toast.error(e.message); if (/Session expired|Log in/.test(e.message)) { poller.current?.stop(); localStorage.removeItem(KEY); setToken(null); setData(null); } return null; } finally { setBusy(false); } }
+  const poller = useRef(null);
+  const unread = useCommandUnread(data?.messages, tab === 'chat', data?.account?.id ? 'muse:' + data.account.id : undefined);
+  function load() { return poller.current?.refresh(); }
+  useEffect(() => {
+    if (!token) return;
+    let loaded = false;
+    let notified = false;
+    const polling = startCommandPolling({
+      document,
+      fetchData: (signal) => api('command', {}, token, signal),
+      onData: (d) => { loaded = true; notified = false; setData(d); },
+      onError: (e) => {
+        if (e.status === 401 || /Session expired|Log in/.test(e.message)) {
+          polling.stop();
+          localStorage.removeItem(KEY);
+          setToken(null);
+          setData(null);
+          toast.error(e.message);
+        } else if (!loaded && !notified) {
+          notified = true;
+          toast.error('Could not load Command Center. Retrying automatically.');
+        }
+      },
+    });
+    poller.current = polling;
+    return () => { polling.stop(); poller.current = null; };
+  }, [token]);
   // Password managers can set DOM values without dispatching React input events.
   // Keep the fields uncontrolled so unrelated renders never erase autofilled values.
   function syncCred() {
@@ -42,11 +69,11 @@ export default function MusePortal() {
     setCred((prev) => prev.username === next.username && prev.password === next.password && prev.code === next.code ? prev : next);
   }
   useEffect(() => {
-    if (token && data) return;
+    if (token) return;
     syncCred();
     const interval = setInterval(syncCred, 200);
     return () => clearInterval(interval);
-  }, [token, data, mode]);
+  }, [token, mode]);
   async function submitCred(event) {
     event.preventDefault();
     if (busy) return;
@@ -57,9 +84,17 @@ export default function MusePortal() {
     const code = String(fields.get('code') ?? '');
     if (!username.trim() || !password || (mode === 'redeem' && !code.trim())) return;
     const r = await run(() => mode === 'login' ? api('login', { username, password }) : api('redeem', { username, code, password }), mode === 'login' ? 'Logged in.' : 'Password set and logged in.');
-    if (r) { formRef.current?.reset(); localStorage.setItem(KEY, r.token); setToken(r.token); setCred({ username: '', password: '', code: '' }); load(r.token); }
+    if (r) { formRef.current?.reset(); localStorage.setItem(KEY, r.token); setToken(r.token); setCred({ username: '', password: '', code: '' }); }
   }
-  if (!token || !data) return (
+  if (token && !data) return (
+    <div className='mx-auto max-w-md space-y-3 p-6'>
+      <h1 className='text-3xl font-bold'>Command Center</h1>
+      <p role='status' className='text-sm text-muted-foreground'>Loading Command Center… Retrying automatically if the connection is unavailable.</p>
+      <Button variant='outline' onClick={() => load()}>Retry now</Button>
+      <Button variant='outline' onClick={async () => { poller.current?.stop(); await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button>
+    </div>
+  );
+  if (!token) return (
     <div className='mx-auto max-w-md p-6'>
       <h1 className='text-3xl font-bold'>Muse login</h1>
       <p className='mt-2 text-sm text-muted-foreground'>Command Center for Muse accounts. No Base44 account or invite needed - use the username Connor gave you. Production cold outreach is paused; nothing publishes without Connor approval.</p>
@@ -76,8 +111,8 @@ export default function MusePortal() {
   const a = data.account;
   return (
     <div className='mx-auto max-w-6xl p-4 md:p-8'>
-      <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
-      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => { setTab(k); if (k === 'vault') run(async () => setVault((v) => ({ ...v, status: undefined })) || api('vault_status', {}, token).then((s) => setVault((v) => ({ ...v, status: s })))); }}>{l}</Button>)}</div>
+      <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { poller.current?.stop(); await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
+      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => { setTab(k); if (k === 'vault') run(async () => setVault((v) => ({ ...v, status: undefined })) || api('vault_status', {}, token).then((s) => setVault((v) => ({ ...v, status: s })))); }}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
 
       {tab === 'queue' && <div className='mt-4 space-y-4'>
         <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>New task</h3><div className='flex flex-wrap gap-2'><Input placeholder='Task title' value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} className='max-w-md' /><select className='h-10 rounded-md border bg-white px-2 text-sm' value={task.category} onChange={(e) => setTask({ ...task, category: e.target.value })}>{TASK_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div><Textarea placeholder='Brief / handoff notes' value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} /><Button disabled={!task.title.trim()} onClick={async () => { if (await run(() => api('save_task', task, token), 'Task queued.')) { setTask({ title: '', category: 'posting', description: '' }); load(); } }}>Add to queue</Button></div>

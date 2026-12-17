@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { COMMAND_POLL_MS } from '@/lib/command-refresh';
 import { listMuseAccounts, createMuseAccount, regenerateMuseInvite, manageMuseAccount } from '@/lib/fns-command';
 
 const ROLES = ['manager', 'outreach', 'creative', 'posting', 'admin'];
@@ -17,12 +18,12 @@ export default function MuseAccountsPanel() {
   const createFn = useServerFn(createMuseAccount);
   const regenFn = useServerFn(regenerateMuseInvite);
   const manageFn = useServerFn(manageMuseAccount);
-  const { data: accounts = [], refetch, error } = useQuery({ queryKey: ['muse-accounts'], queryFn: () => listFn(), retry: false });
+  const { data: accounts = [], refetch, error, isRefetchError } = useQuery({ queryKey: ['muse-accounts'], queryFn: () => listFn(), retry: false, refetchInterval: COMMAND_POLL_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always' });
   const [f, setF] = useState({ username: '', display_name: '', email: '', role: 'outreach', lanes: '', vault_role: 'none' });
   const [shownCode, setShownCode] = useState(null);
   const [busy, setBusy] = useState(false);
   async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); refetch(); return r; } catch (e) { toast.error(e?.message || 'Something went wrong'); return null; } finally { setBusy(false); } }
-  if (error) return <p className='rounded-2xl bg-secondary p-5 text-sm'>Muse account admin is for the app admin (Connor) signed in through Base44.</p>;
+  if (error && !isRefetchError) return <p className='rounded-2xl bg-secondary p-5 text-sm'>Muse account admin is for the app admin (Connor) signed in through Base44.</p>;
   return (
     <div className='space-y-4'>
       <div className='rounded-2xl bg-secondary p-5 text-sm'>
