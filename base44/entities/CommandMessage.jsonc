@@ -1,0 +1,49 @@
+{
+  "name": "CommandMessage",
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "chat",
+        "note"
+      ],
+      "default": "chat"
+    },
+    "channel": {
+      "type": "string",
+      "default": "general"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "author_id": {
+      "type": "string"
+    },
+    "author_label": {
+      "type": "string"
+    },
+    "pinned": {
+      "type": "boolean",
+      "default": false
+    },
+    "file_url": {
+      "type": "string"
+    },
+    "file_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "body"
+  ],
+  "rls": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
