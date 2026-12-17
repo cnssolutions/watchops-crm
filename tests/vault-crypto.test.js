@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encryptSecret, decryptSecret, hashPin, verifyPin, nextLockout, masterKeyConfigured, randomB64 } from '../src/lib/vault-crypto.js';
+import { encryptSecret, decryptSecret, hashPin, verifyPin, hashPassword, verifyPassword, nextLockout, masterKeyConfigured, randomB64 } from '../src/lib/vault-crypto.js';
 
 const key = randomB64(32); // dummy test key only, never a real secret
 
@@ -23,6 +23,13 @@ test('vault fails closed without a valid master key', async () => {
   assert.equal(masterKeyConfigured('short'), false);
   assert.equal(masterKeyConfigured(key), true);
   await assert.rejects(() => encryptSecret('x', ''), /VAULT_MASTER_KEY/);
+});
+
+test('muse account password is stored hashed', async () => {
+  const account = await hashPassword('dummy-muse-password');
+  assert.ok(!account.password_hash.includes('dummy'));
+  assert.equal(await verifyPassword('dummy-muse-password', account), true);
+  assert.equal(await verifyPassword('wrong-password', account), false);
 });
 
 test('lockout after 5 failures', () => {
