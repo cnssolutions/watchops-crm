@@ -57,6 +57,21 @@ assignments for every Muse account.
    panel; each person sets their own PIN on first visit.
 5. Add real entries with allowed CRM roles per entry.
 
+## Muse account login (no Base44 invite)
+Muse accounts log in at `/muse-login` (also `/muse`) with username +
+password. Connor stays admin through Base44. To add an account: Command
+Center > Muse accounts > Create, copy the one-time invite code shown once,
+hand it to that account; they redeem it at `/muse-login` and set their own
+password (10+ chars). Codes expire in 7 days, only hashes are stored, 5
+failed logins locks for 15 minutes, sessions last 12 hours (token hashed),
+and Connor can revoke/reactivate, change role/lanes (manager / outreach /
+creative / posting), clear lockouts, reset vault PINs and regenerate
+invite/reset codes in the same tab. Vault access is separate: grant a
+vault role there, then the account sets a separate vault PIN. The app is
+public at the platform level so Muse accounts can reach the login page;
+all CRM pages still require Base44 sign-in and all data requires either a
+Base44 session or a Muse session (+ vault PIN for vault entries).
+
 ## GitHub sync (Codex coordination)
 Repo: `cnssolutions/watchops-crm`, branch `main`, connected in Base44 with
 automatic sync. Pull from GitHub before building, push after; coordinate
