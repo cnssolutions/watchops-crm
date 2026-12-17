@@ -32,29 +32,26 @@ assignments for every Muse account.
   bytes, base64). It is not in the repo or database. The vault fails closed
   (disabled) until an admin sets it. Back it up outside the app: losing it
   makes entries undecryptable; rotating it requires re-encrypting entries.
-- Each person has their own PIN (6-12 digits, 8+ recommended), stored as
-  a PBKDF2 hash HMAC-peppered with the master key. 5 wrong PINs locks
-  unlocking for 15 minutes (server-enforced).
-- Unlock gives a 5-minute in-memory token (only its hash is stored); the
-  UI auto-locks and hides revealed passwords after 30 seconds.
-- Per-entry permissions: vault admins see all; members see entries whose
-  allowed CRM roles include their role (blank = admins only).
-- Every unlock, failed unlock, view, copy, create/update/revoke, grant,
-  PIN reset and access revoke is written to the Audit Log and shown in the
-  vault admin panel.
-- Admin revoke wipes an entry's ciphertext and immediately kills a
-  person's unlock token.
-- Vault entities deny all direct reads/writes; only server functions
-  (after sign-in + PIN unlock + permission check) touch them.
+- Access uses the authenticated Base44 or Muse account and its assigned
+  vault role. Entry permissions are checked by the server on each request.
+- Revealed passwords hide after 30 seconds.
+- Per-entry permissions: vault admins see all active entries; members see
+  entries granted to their user ID or role (blank permissions = admins only).
+- Every view, copy, create/update/revoke, grant and access revoke is
+  written to the Audit Log and shown in the vault admin panel.
+- Admin revoke wipes an entry's ciphertext; revoked account access is
+  denied on subsequent requests.
+- Vault entities deny all direct reads/writes; only authenticated and
+  authorized server functions and Muse API handlers touch them.
 
 ## First-time setup (Connor / app admin)
 1. Base44 app Settings > Secrets: add `VAULT_MASTER_KEY` (32 random bytes,
    base64, generated in a password manager). Keep an offline backup.
-2. Open `/vault`, set your PIN, unlock.
+2. Sign in and open `/vault`.
 3. Click "Add dummy test entry", View and Copy it, check the audit log,
    then Revoke the dummy entry. Only then add real passwords.
 4. Grant each Muse account vault access (member or admin) in the admin
-   panel; each person sets their own PIN on first visit.
+   panel; access is available on their next visit.
 5. Add real entries with allowed CRM roles per entry.
 
 ## Muse account login (no Base44 invite)
@@ -65,15 +62,15 @@ hand it to that account; they redeem it at `/muse-login` and set their own
 password (10+ chars). Codes expire in 7 days, only hashes are stored, 5
 failed logins locks for 15 minutes, sessions last 12 hours (token hashed),
 and Connor can revoke/reactivate, change role/lanes (manager / outreach /
-creative / posting), clear lockouts, reset vault PINs and regenerate
+creative / posting), clear login lockouts and regenerate
 invite/reset codes in the same tab. Vault access is separate: grant a
-vault role there, then the account sets a separate vault PIN. The app is
+vault role there; access uses the signed-in account. The app is
 public at the platform level so Muse accounts can reach the login page;
 all CRM pages still require Base44 sign-in and all data requires either a
-Base44 session or a Muse session (+ vault PIN for vault entries).
+Base44 session or a Muse session plus the applicable permissions.
 
 ## GitHub sync (Codex coordination)
 Repo: `cnssolutions/watchops-crm`, branch `main`, connected in Base44 with
 automatic sync. Pull from GitHub before building, push after; coordinate
 branches/PRs instead of overwriting Codex work. No secrets, passwords,
-PINs or master keys in the repo, ever.
+or master keys in the repo, ever.

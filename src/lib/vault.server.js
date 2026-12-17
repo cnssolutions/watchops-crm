@@ -1,6 +1,5 @@
 import { secrets } from 'base44:runtime';
 import { svc, first, crmRole, httpError, audit, actorOf } from '@/lib/crm-core.server';
-import { sha256B64, timingEqual } from '@/lib/vault-crypto';
 
 export const masterKey = () => secrets.get('VAULT_MASTER_KEY');
 
@@ -17,25 +16,22 @@ export async function ensureAccess(ctx, user) {
   }
   return access;
 }
-export async function requireUnlocked(ctx, user, token) {
+export async function requireVaultAccess(ctx, user) {
   const access = await getAccess(ctx, user);
-  if (!access || access.revoked) throw httpError(403, 'VAULT_NO_ACCESS', 'You do not have vault access. Ask a vault admin to grant it.');
-  if (!token || !access.unlock_token_hash || !access.unlock_expires_at || Date.parse(access.unlock_expires_at) < Date.now() || !timingEqual(await sha256B64(token), access.unlock_token_hash)) {
-    throw httpError(401, 'VAULT_LOCKED', 'Vault is locked. Enter your PIN to unlock.');
-  }
+  if (!access || access.revoked || !['admin', 'member'].includes(access.vault_role)) throw httpError(403, 'VAULT_NO_ACCESS', 'You do not have vault access. Ask a vault admin to grant it.');
   return access;
 }
 export function assertVaultAdmin(access) {
   if (access.vault_role !== 'admin') throw httpError(403, 'VAULT_ADMIN_ONLY', 'Vault admins only.');
 }
 export function canSeeEntry(user, access, entry) {
-  if (entry.status !== 'active') return false;
+  if (!access || access.revoked || !['admin', 'member'].includes(access.vault_role) || entry.status !== 'active') return false;
   if (access.vault_role === 'admin') return true;
   if ((entry.allowed_user_ids ?? []).includes(user.id)) return true;
   const roles = entry.allowed_roles ?? [];
   return roles.includes(crmRole(user)) || roles.includes(access.vault_role);
 }
-// Audit never receives passwords, PINs, tokens or ciphertext.
+// Audit never receives passwords or ciphertext.
 export async function auditVault(ctx, user, action, recordType, recordId, detail) {
   await audit(ctx, actorOf(user), { action, record_type: recordType, record_id: recordId, after: detail });
 }

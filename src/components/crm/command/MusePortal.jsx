@@ -20,7 +20,7 @@ async function api(action, body = {}, token, signal) {
 const catLabel = (c) => TASK_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
 
 // Muse-account portal: username + password login (no Base44 account).
-// Queue-only posting, cold outreach paused, vault PIN separate.
+// Queue-only posting, cold outreach paused, role-based vault access.
 export default function MusePortal() {
   const [token, setToken] = useState(() => (typeof window === 'undefined' ? null : localStorage.getItem(KEY)));
   const [mode, setMode] = useState('login');
@@ -33,7 +33,7 @@ export default function MusePortal() {
   const [chatFile, setChatFile] = useState(null);
   const [chatUploading, setChatUploading] = useState(false);
   const [post, setPost] = useState({ brand_id: '', title: '', platform: 'Instagram', caption: '', scheduled_at: '', owner_id: '' });
-  const [vault, setVault] = useState({ status: null, pin: '', token: null, entries: [], revealed: {} });
+  const [vault, setVault] = useState({ status: null, entries: [], revealed: {}, error: null });
   const [busy, setBusy] = useState(false);
   async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); return r; } catch (e) { toast.error(e.message); if (/Session expired|Log in/.test(e.message)) { poller.current?.stop(); localStorage.removeItem(KEY); setToken(null); setData(null); } return null; } finally { setBusy(false); } }
   const poller = useRef(null);
@@ -75,6 +75,24 @@ export default function MusePortal() {
     poller.current = polling;
     return () => { polling.stop(); poller.current = null; };
   }, [token]);
+  useEffect(() => {
+    setVault({ status: null, entries: [], revealed: {}, error: null });
+    if (!token || tab !== 'vault') return;
+    const controller = new AbortController();
+    const loadVault = async () => {
+      try {
+        const status = await api('vault_status', {}, token, controller.signal);
+        const entries = status.configured && ['admin', 'member'].includes(status.vault_role)
+          ? await api('vault_list', {}, token, controller.signal) : [];
+        if (!controller.signal.aborted) setVault({ status, entries, revealed: {}, error: null });
+      } catch (e) {
+        if (!controller.signal.aborted) setVault({ status: null, entries: [], revealed: {}, error: e.message });
+      }
+    };
+    loadVault();
+    return () => controller.abort();
+  }, [token, tab, data?.account?.vault_role]);
+
   // Password managers can set DOM values without dispatching React input events.
   // Keep the fields uncontrolled so unrelated renders never erase autofilled values.
   function syncCred() {
@@ -129,7 +147,7 @@ export default function MusePortal() {
   return (
     <div className='mx-auto max-w-6xl p-4 md:p-8'>
       <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { poller.current?.stop(); await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
-      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => { setTab(k); if (k === 'vault') run(async () => setVault((v) => ({ ...v, status: undefined })) || api('vault_status', {}, token).then((s) => setVault((v) => ({ ...v, status: s })))); }}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
+      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
 
       {tab === 'queue' && <div className='mt-4 space-y-4'>
         <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>New task</h3><div className='flex flex-wrap gap-2'><Input placeholder='Task title' value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} className='max-w-md' /><select className='h-10 rounded-md border bg-white px-2 text-sm' value={task.category} onChange={(e) => setTask({ ...task, category: e.target.value })}>{TASK_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label='Assign to' className='h-10 rounded-md border bg-white px-2 text-sm' value={task.assignee_id} onChange={(e) => setTask({ ...task, assignee_id: e.target.value })}><option value=''>Assign to…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} - {p.crm_role}</option>)}</select></div><Textarea placeholder='Brief / handoff notes' value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} /><Button disabled={!task.title.trim()} onClick={async () => { if (await run(() => api('save_task', task, token), 'Task queued.')) { setTask({ title: '', category: 'posting', description: '', assignee_id: '' }); load(); } }}>Add to queue</Button></div>
@@ -158,7 +176,17 @@ export default function MusePortal() {
 
       {tab === 'playbooks' && <div className='mt-4 space-y-4'><PeopleRoles people={people} />{PLAYBOOKS.map((p) => <div key={p.id} className='rounded-2xl border bg-white p-5'><h3 className='font-semibold'>{p.title}</h3><ol className='mt-2 list-decimal space-y-1 pl-5 text-sm'>{p.steps.map((s) => <li key={s}>{s}</li>)}</ol></div>)}</div>}
 
-      {tab === 'vault' && <div className='mt-4 rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>Vault (separate PIN)</h3>{!vault.status ? <p className='text-sm text-muted-foreground'>Loading…</p> : vault.status.vault_role === 'none' ? <p className='text-sm'>Connor has not granted you vault access yet.</p> : !vault.status.configured ? <p className='text-sm'>Vault is not configured yet (Connor must set the master key secret). No real passwords until the dummy test passes.</p> : !vault.token ? <div className='flex flex-wrap gap-2'><Input type='password' inputMode='numeric' placeholder={vault.status.pin_set ? 'Vault PIN' : 'Set vault PIN (6-12 digits)'} value={vault.pin} onChange={(e) => setVault({ ...vault, pin: e.target.value })} className='max-w-xs' />{vault.status.pin_set ? <Button onClick={async () => { const r = await run(() => api('vault_unlock', { pin: vault.pin }, token), 'Vault unlocked for 5 minutes.'); if (r) { const entries = await api('vault_list', { vault_token: r.vault_token }, token); setVault({ ...vault, pin: '', token: r.vault_token, entries }); setTimeout(() => setVault((v) => ({ ...v, token: null, entries: [], revealed: {} })), 5 * 60 * 1000); } }}>Unlock</Button> : <Button onClick={async () => { if (await run(() => api('vault_set_pin', { pin: vault.pin }, token), 'Vault PIN set. Now unlock.')) setVault({ ...vault, pin: '', status: { ...vault.status, pin_set: true } }); }}>Set PIN</Button>}</div> : <div className='space-y-2'><Button variant='outline' onClick={() => setVault({ ...vault, token: null, entries: [], revealed: {} })}>Lock now</Button>{vault.entries.map((e) => <div key={e.id} className='flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{e.service}</span><span className='text-muted-foreground'>{e.username}</span>{vault.revealed[e.id] ? <code>{vault.revealed[e.id]}</code> : <span>••••••••</span>}<span className='ml-auto flex gap-2'><Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { vault_token: vault.token, id: e.id, purpose: 'view' }, token)); if (r) setVault((v) => ({ ...v, revealed: { ...v.revealed, [e.id]: r.password } })); }}>View</Button><Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { vault_token: vault.token, id: e.id, purpose: 'copy' }, token)); if (r) { await navigator.clipboard.writeText(r.password); toast.success('Copied (audited).'); } }}>Copy</Button></span></div>)}{vault.entries.length === 0 && <p className='text-sm text-muted-foreground'>No entries you can access yet.</p>}</div>}</div>}
+      {tab === 'vault' && <div className='mt-4 rounded-2xl border bg-white p-5 space-y-3'>
+        <h3 className='font-semibold'>Vault</h3>
+        <p className='text-sm text-muted-foreground'>Access is based on your signed-in account and vault role. Every view and copy is audit-logged.</p>
+        {vault.error ? <p role='alert'>{vault.error}</p> : !vault.status ? <p className='text-sm text-muted-foreground'>Loading…</p> : !['admin', 'member'].includes(vault.status.vault_role) ? <p className='text-sm'>Connor has not granted you vault access yet.</p> : !vault.status.configured ? <p className='text-sm'>Vault is not configured yet (Connor must set the master key secret). No real passwords until the dummy test passes.</p> : <div className='space-y-2'>
+          {vault.entries.map((e) => <div key={e.id} className='flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{e.service}</span><span className='text-muted-foreground'>{e.username}</span>{vault.revealed[e.id] ? <code>{vault.revealed[e.id]}</code> : <span>••••••••</span>}<span className='ml-auto flex gap-2'>
+            <Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { id: e.id, purpose: 'view' }, token)); if (r) { setVault((v) => ({ ...v, revealed: { ...v.revealed, [e.id]: r.password } })); setTimeout(() => setVault((v) => ({ ...v, revealed: { ...v.revealed, [e.id]: undefined } })), 30000); } }}>View</Button>
+            <Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { id: e.id, purpose: 'copy' }, token)); if (r) { await navigator.clipboard.writeText(r.password); toast.success('Copied (audited).'); } }}>Copy</Button>
+          </span></div>)}
+          {vault.entries.length === 0 && <p className='text-sm text-muted-foreground'>No entries you can access yet.</p>}
+        </div>}
+      </div>}
     </div>
   );
 }

@@ -28,7 +28,7 @@ export default function MuseAccountsPanel() {
     <div className='space-y-4'>
       <div className='rounded-2xl bg-secondary p-5 text-sm'>
         <h3 className='font-semibold'>Muse account logins (no Base44 invite needed)</h3>
-        <p className='mt-1 text-muted-foreground'>Create an account, copy its one-time invite code, and hand it to that Muse account. They go to <strong>/muse-login</strong>, choose "First time - redeem invite code", enter username + code, and set their own password. Codes expire in 7 days and are shown only once here. Vault access is separate: set a vault role, then they set a separate vault PIN.</p>
+        <p className='mt-1 text-muted-foreground'>Create an account, copy its one-time invite code, and hand it to that Muse account. They go to <strong>/muse-login</strong>, choose "First time - redeem invite code", enter username + code, and set their own password. Codes expire in 7 days and are shown only once here. Vault access is based on their signed-in account and assigned vault role. View and copy actions are audit-logged.</p>
         {shownCode && <div className='mt-3 rounded-xl bg-white p-3'><div className='text-xs text-muted-foreground'>Invite code for {shownCode.username} - copy now, shown once:</div><div className='mt-1 flex items-center gap-2'><code className='text-lg font-semibold'>{shownCode.invite_code}</code><Button size='sm' onClick={() => { navigator.clipboard.writeText(shownCode.invite_code); toast.success('Invite code copied.'); }}>Copy</Button><Button size='sm' variant='outline' onClick={() => setShownCode(null)}>Hide</Button></div></div>}
       </div>
       <div className='rounded-2xl border bg-white p-5 space-y-3'>
@@ -53,7 +53,6 @@ export default function MuseAccountsPanel() {
               <select className='h-9 rounded-md border bg-white px-2 text-sm' value={a.vault_role} onChange={(e) => run(() => manageFn({ data: { id: a.id, action: 'clear_lockout', vault_role: e.target.value } }), 'Vault role updated.')}><option value='none'>Vault none</option><option value='member'>Vault member</option><option value='admin'>Vault admin</option></select>
               <Button size='sm' variant='outline' disabled={busy || a.revoked} onClick={async () => { const r = await run(() => regenFn({ data: { id: a.id } }), 'New invite code generated. Copy it now.'); if (r) setShownCode(r); }}>Generate invite / reset code</Button>
               <Button size='sm' variant='outline' onClick={() => run(() => manageFn({ data: { id: a.id, action: 'clear_lockout' } }), 'Lockout cleared.')}>Clear lockout</Button>
-              <Button size='sm' variant='outline' onClick={() => run(() => manageFn({ data: { id: a.id, action: 'reset_vault_pin' } }), 'Vault PIN reset.')}>Reset vault PIN</Button>
               {a.revoked ? <Button size='sm' onClick={() => run(() => manageFn({ data: { id: a.id, action: 'reactivate' } }), 'Reactivated.')}>Reactivate</Button> : <Button size='sm' variant='destructive' onClick={() => { if (confirm('Revoke login for ' + a.username + '?')) run(() => manageFn({ data: { id: a.id, action: 'revoke' } }), 'Revoked.'); }}>Revoke</Button>}
             </div>
           </div>

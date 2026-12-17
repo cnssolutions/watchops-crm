@@ -64,7 +64,7 @@ function CommandCenter() {
 
   return (
     <div>
-      <PageHeader title='Command Center' subtitle='One station for every Muse account: task queue, posting pipeline, chat/notes, approvals, files/status, playbooks and the PIN vault. Production cold outreach is PAUSED; nothing publishes without Connor approval.' />
+      <PageHeader title='Command Center' subtitle='One station for every Muse account: task queue, posting pipeline, chat/notes, approvals, files/status, playbooks and the role-based vault. Production cold outreach is PAUSED; nothing publishes without Connor approval.' />
       <div className='mb-4 flex flex-wrap gap-2'>{TABS.map(([k, label]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{label}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}{k === 'approvals' && data ? ' (' + (data.approvals.campaigns.length + data.approvals.posts.length + data.approvals.assets.length + tasks.filter((t) => t.status === 'review').length) + ')' : ''}</Button>)}</div>
       {isLoading && tab !== 'vault' && tab !== 'playbooks' && <p className='text-sm text-muted-foreground'>Loading…</p>}
 

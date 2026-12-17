@@ -1,8 +1,6 @@
 // Pure vault crypto (WebCrypto: workerd + Node). No secrets are read here;
 // callers pass the VAULT_MASTER_KEY value from Base44 secrets. Plaintext
-// passwords and PINs are never stored: entries are AES-256-GCM ciphertext,
-// PINs are PBKDF2 hashes additionally HMAC-peppered with the master key,
-// so a database leak alone cannot brute-force a PIN or decrypt an entry.
+// passwords are never stored; entries are AES-256-GCM ciphertext.
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 export const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -33,28 +31,14 @@ export async function decryptSecret(entry, masterKeyB64) {
 export async function sha256B64(text) {
   return b64(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
-async function pinDigest(pin, saltB64, masterKeyB64) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 100000 /* workerd PBKDF2 cap */, hash: 'SHA-256' }, base, 256);
-  const hmac = await crypto.subtle.importKey('raw', masterBytes(masterKeyB64), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return b64(await crypto.subtle.sign('HMAC', hmac, bits));
-}
-export async function hashPin(pin, masterKeyB64) {
-  const pin_salt = randomB64(16);
-  return { pin_salt, pin_hash: await pinDigest(pin, pin_salt, masterKeyB64) };
-}
 export function timingEqual(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-export async function verifyPin(pin, access, masterKeyB64) {
-  if (!access?.pin_salt || !access?.pin_hash) return false;
-  return timingEqual(await pinDigest(pin, access.pin_salt, masterKeyB64), access.pin_hash);
-}
 // Muse-account passwords: PBKDF2 (no vault pepper, so login works before
-// VAULT_MASTER_KEY is set). Vault PINs above stay separate and peppered.
+// VAULT_MASTER_KEY is set).
 async function passwordDigest(password, saltB64) {
   const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 100000 /* workerd PBKDF2 cap */, hash: 'SHA-256' }, base, 256);
@@ -68,10 +52,9 @@ export async function verifyPassword(password, account) {
   if (!account?.password_salt || !account?.password_hash) return false;
   return timingEqual(await passwordDigest(password, account.password_salt), account.password_hash);
 }
-// 5 wrong PINs locks unlocking for 15 minutes (enforced server-side).
-export const MAX_PIN_FAILURES = 5;
-export const PIN_LOCKOUT_MS = 15 * 60 * 1000;
-export const UNLOCK_TTL_MS = 5 * 60 * 1000;
+// 5 failed Muse login attempts locks login for 15 minutes.
+export const MAX_LOGIN_FAILURES = 5;
+export const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 export function nextLockout(failedAttempts, now = Date.now()) {
-  return failedAttempts >= MAX_PIN_FAILURES ? new Date(now + PIN_LOCKOUT_MS).toISOString() : null;
+  return failedAttempts >= MAX_LOGIN_FAILURES ? new Date(now + LOGIN_LOCKOUT_MS).toISOString() : null;
 }

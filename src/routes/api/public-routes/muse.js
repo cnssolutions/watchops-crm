@@ -2,12 +2,11 @@ import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import { uploadCommandFile, commandFileLink, fileLinkSchema } from '@/lib/command-files.server';
 import { MAX_COMMAND_FILE } from '@/lib/command-file-validation';
-import { museLogin, museRedeemInvite, requireMuse, museLogout, museCommandData, museSaveTask, musePostMessage, museQueuePost, museTransitionPost, museVaultStatus, museVaultSetPin, museVaultUnlock, museVaultList, museVaultReveal, publicAccount } from '@/lib/muse-auth.server';
+import { museLogin, museRedeemInvite, requireMuse, museLogout, museCommandData, museSaveTask, musePostMessage, museQueuePost, museTransitionPost, museVaultStatus, museVaultList, museVaultReveal, publicAccount } from '@/lib/muse-auth.server';
 
 // Muse-account API. This is the only anonymous surface: login/redeem check
 // hashed credentials with lockout, everything else needs a session token
-// (Authorization: Bearer …) and vault actions also a separate PIN unlock.
-const pin = z.string().regex(/^\d{6,12}$/);
+// (Authorization: Bearer …) and vault actions require an assigned vault role.
 const schemas = {
   login: z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(200) }),
   redeem: z.object({ username: z.string().min(1).max(200), code: z.string().min(4).max(100), password: z.string().min(10).max(200) }),
@@ -15,10 +14,8 @@ const schemas = {
   post_message: z.object({ body: z.string().trim().min(1).max(4000), kind: z.enum(['chat', 'note']).optional() }),
   queue_post: z.object({ brand_id: z.string().max(64), title: z.string().trim().min(1).max(160), platform: z.enum(['Instagram', 'TikTok', 'YouTube', 'YouTube Shorts', 'Facebook', 'LinkedIn', 'Other']), caption: z.string().max(2200).optional(), scheduled_at: z.string().max(40).optional(), asset_id: z.string().max(64).optional(), owner_id: z.string().max(64).optional() }),
   transition_post: z.object({ id: z.string().max(64), to: z.enum(['draft', 'in_review', 'approved', 'scheduled']) }),
-  vault_set_pin: z.object({ pin, current_pin: pin.optional() }),
-  vault_unlock: z.object({ pin }),
-  vault_list: z.object({ vault_token: z.string().min(20).max(200) }),
-  vault_reveal: z.object({ vault_token: z.string().min(20).max(200), id: z.string().max(64), purpose: z.enum(['view', 'copy']) }),
+  vault_list: z.object({}),
+  vault_reveal: z.object({ id: z.string().max(64), purpose: z.enum(['view', 'copy']) }),
 };
 
 export const Route = createFileRoute('/api/public-routes/muse')({
@@ -53,10 +50,8 @@ export const Route = createFileRoute('/api/public-routes/muse')({
             case 'queue_post': return Response.json(await museQueuePost(context, account, parse('queue_post')));
             case 'transition_post': return Response.json(await museTransitionPost(context, account, parse('transition_post')));
             case 'vault_status': return Response.json(museVaultStatus(account));
-            case 'vault_set_pin': { const d = parse('vault_set_pin'); return Response.json(await museVaultSetPin(context, account, d.pin, d.current_pin)); }
-            case 'vault_unlock': { const d = parse('vault_unlock'); return Response.json(await museVaultUnlock(context, account, d.pin)); }
-            case 'vault_list': { const d = parse('vault_list'); return Response.json(await museVaultList(context, account, d.vault_token)); }
-            case 'vault_reveal': { const d = parse('vault_reveal'); return Response.json(await museVaultReveal(context, account, d.vault_token, d.id, d.purpose)); }
+            case 'vault_list': { parse('vault_list'); return Response.json(await museVaultList(context, account)); }
+            case 'vault_reveal': { const d = parse('vault_reveal'); return Response.json(await museVaultReveal(context, account, d.id, d.purpose)); }
             default: return Response.json({ error: 'Unknown action.' }, { status: 400 });
           }
         } catch (e) {
