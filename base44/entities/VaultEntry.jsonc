@@ -1,0 +1,73 @@
+{
+  "name": "VaultEntry",
+  "type": "object",
+  "properties": {
+    "service": {
+      "type": "string"
+    },
+    "username": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "default": "account"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "ciphertext": {
+      "type": "string"
+    },
+    "iv": {
+      "type": "string"
+    },
+    "key_version": {
+      "type": "number",
+      "default": 1
+    },
+    "allowed_user_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "allowed_roles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "is_dummy": {
+      "type": "boolean",
+      "default": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "default": "active"
+    },
+    "created_by": {
+      "type": "string"
+    },
+    "updated_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "service",
+    "ciphertext",
+    "iv"
+  ],
+  "rls": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
