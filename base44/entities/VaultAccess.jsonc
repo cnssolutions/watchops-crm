@@ -1,0 +1,59 @@
+{
+  "name": "VaultAccess",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "vault_role": {
+      "type": "string",
+      "enum": [
+        "admin",
+        "member"
+      ],
+      "default": "member"
+    },
+    "pin_salt": {
+      "type": "string"
+    },
+    "pin_hash": {
+      "type": "string"
+    },
+    "failed_attempts": {
+      "type": "number",
+      "default": 0
+    },
+    "locked_until": {
+      "type": "string"
+    },
+    "revoked": {
+      "type": "boolean",
+      "default": false
+    },
+    "pin_set_at": {
+      "type": "string"
+    },
+    "last_unlock_at": {
+      "type": "string"
+    },
+    "unlock_token_hash": {
+      "type": "string"
+    },
+    "unlock_expires_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "email"
+  ],
+  "rls": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
