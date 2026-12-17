@@ -8,4 +8,5 @@ export const secretStatus = () => ({
   worker_token: !!secrets.get("WORKER_API_TOKEN"),
   provider_webhook_secret: !!secrets.get("PROVIDER_WEBHOOK_SECRET"),
   seller_events_secret: !!secrets.get("SELLER_EVENTS_SECRET"),
+  vault_master_key: !!secrets.get("VAULT_MASTER_KEY"),
 });
