@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createServerFn } from "@tanstack/react-start";
 import { requireUser } from "@/lib/auth-middleware";
+import { resolveCommandPerson } from "@/lib/command-people.server";
 import { assertCan, assertBrand, svc, saveRecord, actorOf, httpError } from "@/lib/crm-core.server";
 
 const httpsUrl = z.string().url().max(500).refine((u) => u.startsWith("https://"), "Must be an https URL");
@@ -40,6 +41,7 @@ export const savePost = createServerFn({ method: "POST" }).middleware([requireUs
     const prev = data.id ? await s.entities.ContentPost.get(data.id) : null;
     if (prev?.status === "published") throw httpError(409, "LOCKED", "Published posts cannot be edited.");
     const { id, ...fields } = data;
+    if (fields.owner_id) await resolveCommandPerson(context, fields.owner_id);
     if (prev && fields.brand_id !== prev.brand_id) throw httpError(422, "BRAND_CHANGE", "A post cannot move to another brand.");
     if (fields.asset_id) {
       const asset = await svc(context).entities.ContentAsset.get(fields.asset_id);

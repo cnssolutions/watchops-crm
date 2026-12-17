@@ -4,6 +4,9 @@ import { requireUser } from '@/lib/auth-middleware';
 import { svc, first, crmRole, httpError, audit, actorOf } from '@/lib/crm-core.server';
 import { encryptSecret, decryptSecret, hashPin, verifyPin, randomB64, sha256B64, nextLockout, masterKeyConfigured, UNLOCK_TTL_MS } from '@/lib/vault-crypto';
 import { masterKey, ensureAccess, getAccess, requireUnlocked, assertVaultAdmin, canSeeEntry, auditVault, publicEntry } from '@/lib/vault.server';
+import { listCommandPeople, resolveCommandPerson } from '@/lib/command-people.server';
+import { effectiveLanes } from '@/lib/command-people';
+import { uploadCommandFile, commandFileLink, fileLinkSchema } from '@/lib/command-files.server';
 import { normalizeUsername, normalizeInvite, publicAccount } from '@/lib/muse-auth.server';
 
 const pin = z.string().regex(/^\d{6,12}$/, 'PIN must be 6-12 digits (8+ recommended).');
@@ -15,7 +18,7 @@ const items = (res) => (Array.isArray(res) ? res : res.items ?? []);
 export const getCommandCenter = createServerFn({ method: 'GET' }).middleware([requireUser]).handler(async ({ context }) => {
   requireCrm(context.user);
   const s = svc(context);
-  const [tasks, messages, campaigns, reviewPosts, reviewAssets, queuePosts, libraryAssets] = await Promise.all([
+  const [tasks, messages, campaigns, reviewPosts, reviewAssets, queuePosts, libraryAssets, people] = await Promise.all([
     s.entities.CommandTask.list('-created_date', 300),
     s.entities.CommandMessage.list('-created_date', 100),
     s.entities.Campaign.filter({ status: 'pending_approval' }, { sort: '-created_date', limit: 50 }),
@@ -23,8 +26,9 @@ export const getCommandCenter = createServerFn({ method: 'GET' }).middleware([re
     s.entities.ContentAsset.filter({ status: 'in_review' }, { sort: '-created_date', limit: 50 }),
     s.entities.ContentPost.list('scheduled_at', 300),
     s.entities.ContentAsset.list('-created_date', 200),
+    listCommandPeople(context),
   ]);
-  return { tasks: items(tasks), messages: items(messages).reverse(), approvals: { campaigns: items(campaigns), posts: items(reviewPosts), assets: items(reviewAssets) }, posting_queue: items(queuePosts).filter((p) => p.status !== 'published'), asset_library: items(libraryAssets) };
+  return { people, tasks: items(tasks), messages: items(messages).reverse(), approvals: { campaigns: items(campaigns), posts: items(reviewPosts), assets: items(reviewAssets) }, posting_queue: items(queuePosts).filter((p) => p.status !== 'published'), asset_library: items(libraryAssets) };
 });
 
 export const saveCommandTask = createServerFn({ method: 'POST' }).middleware([requireUser])
@@ -32,7 +36,8 @@ export const saveCommandTask = createServerFn({ method: 'POST' }).middleware([re
   .handler(async ({ data, context }) => {
     requireCrm(context.user);
     if (data.status === 'approved' && !['Admin', 'Marketing', 'Email Ops'].includes(crmRole(context.user))) throw httpError(403, 'FORBIDDEN', 'Only Admin, Marketing or Email Ops can approve.');
-    const { id, ...fields } = data;
+    const { id, assignee_label: _ignored, ...fields } = data;
+    if (fields.assignee_id !== undefined) fields.assignee_label = (await resolveCommandPerson(context, fields.assignee_id))?.name ?? '';
     const patch = { ...fields, ...(data.status === 'approved' ? { approved_by: context.user.email } : {}) };
     const rec = id ? await svc(context).entities.CommandTask.update(id, patch) : await svc(context).entities.CommandTask.create({ status: 'queue', priority: 'normal', ...patch, created_by: context.user.email });
     await audit(context, actorOf(context.user), { action: id ? 'command_task_update' : 'command_task_create', record_type: 'CommandTask', record_id: rec.id ?? id, after: { title: rec.title, category: rec.category, status: rec.status } });
@@ -54,6 +59,14 @@ export const postCommandMessage = createServerFn({ method: 'POST' }).middleware(
     requireCrm(context.user);
     return svc(context).entities.CommandMessage.create({ ...data, channel: 'general', author_id: context.user.id, author_label: context.user.full_name || context.user.email });
   });
+
+// Private attachments use the same storage integration as Content Studio.
+export const uploadCommandAttachment = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator((form) => { if (!(form instanceof FormData)) throw httpError(400, 'FILE', 'Multipart form required.'); return form; })
+  .handler(({ data, context }) => uploadCommandFile(context, { ...actorOf(context.user), label: context.user.full_name || context.user.email }, data, context.user));
+export const getCommandAttachment = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(fileLinkSchema)
+  .handler(({ data, context }) => commandFileLink(context, data, context.user));
 
 // ---------- Vault ----------
 export const getVaultStatus = createServerFn({ method: 'GET' }).middleware([requireUser]).handler(async ({ context }) => {
@@ -221,7 +234,7 @@ export const createMuseAccount = createServerFn({ method: 'POST' }).middleware([
     const username = normalizeUsername(data.username);
     const existing = first(await svc(context).entities.MuseAccount.filter({ username }, { limit: 1 }));
     if (existing) throw httpError(409, 'USERNAME_TAKEN', 'That username already exists. Regenerate its invite code instead.');
-    const rec = await svc(context).entities.MuseAccount.create({ ...data, username, failed_attempts: 0, revoked: false, created_by: context.user.email });
+    const rec = await svc(context).entities.MuseAccount.create({ ...data, lanes: effectiveLanes(data), username, failed_attempts: 0, revoked: false, created_by: context.user.email });
     const invite_code = await issueInvite(context, rec.id);
     await audit(context, actorOf(context.user), { action: 'muse_account_created', record_type: 'MuseAccount', record_id: rec.id, after: { username, role: data.role } });
     return { account: publicAccount(rec), invite_code };
@@ -244,6 +257,8 @@ export const manageMuseAccount = createServerFn({ method: 'POST' }).middleware([
     if (data.action === 'reactivate') patch.revoked = false;
     if (data.action === 'clear_lockout') Object.assign(patch, { failed_attempts: 0, locked_until: null, vault_failed_attempts: 0, vault_locked_until: null });
     if (data.action === 'reset_vault_pin') Object.assign(patch, { vault_pin_salt: null, vault_pin_hash: null, vault_token_hash: null, vault_token_expires_at: null });
+    const current = await svc(context).entities.MuseAccount.get(data.id);
+    if (patch.role || patch.lanes) patch.lanes = effectiveLanes({ ...current, ...patch });
     const rec = await svc(context).entities.MuseAccount.update(data.id, patch);
     await audit(context, actorOf(context.user), { action: 'muse_account_' + data.action, record_type: 'MuseAccount', record_id: data.id, after: { username: rec.username, role: rec.role, vault_role: rec.vault_role } });
     return publicAccount(rec);

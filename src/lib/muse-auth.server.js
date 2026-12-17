@@ -1,5 +1,7 @@
 import { svc, first, httpError } from '@/lib/crm-core.server';
 import { hashPassword, verifyPassword, hashPin, verifyPin, randomB64, sha256B64, timingEqual, nextLockout, masterKeyConfigured, encryptSecret, decryptSecret, UNLOCK_TTL_MS } from '@/lib/vault-crypto';
+import { listCommandPeople, resolveCommandPerson } from '@/lib/command-people.server';
+import { effectiveLanes } from '@/lib/command-people';
 import { masterKey, publicEntry } from '@/lib/vault.server';
 
 // Muse-account login: username + password, no Base44 account or invite.
@@ -10,7 +12,7 @@ import { masterKey, publicEntry } from '@/lib/vault.server';
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const normalizeUsername = (u) => String(u ?? '').trim().toLowerCase();
 const items = (res) => (Array.isArray(res) ? res : res.items ?? []);
-export const publicAccount = (a) => ({ id: a.id, username: a.username, display_name: a.display_name, email: a.email ?? '', role: a.role, lanes: a.lanes ?? [], revoked: !!a.revoked, password_set: !!a.password_hash, invite_pending: !!a.invite_code_hash, locked_until: a.locked_until ?? null, last_login_at: a.last_login_at ?? null, vault_role: a.vault_role ?? 'none', vault_pin_set: !!a.vault_pin_hash });
+export const publicAccount = (a) => ({ id: a.id, username: a.username, display_name: a.display_name, email: a.email ?? '', role: a.role, lanes: effectiveLanes(a), revoked: !!a.revoked, password_set: !!a.password_hash, invite_pending: !!a.invite_code_hash, locked_until: a.locked_until ?? null, last_login_at: a.last_login_at ?? null, vault_role: a.vault_role ?? 'none', vault_pin_set: !!a.vault_pin_hash });
 
 export async function auditMuse(ctx, account, action, detail) {
   await svc(ctx).entities.AuditLog.create({ actor_id: account?.id ?? 'muse', actor_type: 'agent', actor_label: account ? 'muse:' + account.username : 'muse:unknown', action, record_type: 'MuseAccount', record_id: account?.id, after: detail, timestamp: new Date().toISOString() });
@@ -67,16 +69,17 @@ const canApprove = (a) => ['admin', 'manager'].includes(a.role);
 
 export async function museCommandData(ctx, account) {
   const s = svc(ctx);
-  const [tasks, messages, queue, assets, brands] = await Promise.all([
+  const [tasks, messages, queue, assets, brands, people] = await Promise.all([
     s.entities.CommandTask.list('-created_date', 300), s.entities.CommandMessage.list('-created_date', 100),
-    s.entities.ContentPost.list('scheduled_at', 300), s.entities.ContentAsset.list('-created_date', 200), s.entities.Brand.list('name', 20),
+    s.entities.ContentPost.list('scheduled_at', 300), s.entities.ContentAsset.list('-created_date', 200), s.entities.Brand.list('name', 20), listCommandPeople(ctx),
   ]);
-  return { account: publicAccount(account), tasks: items(tasks), messages: items(messages).reverse(), posting_queue: items(queue).filter((p) => p.status !== 'published'), asset_library: items(assets), brands: items(brands) };
+  return { people, account: publicAccount(account), tasks: items(tasks), messages: items(messages).reverse(), posting_queue: items(queue).filter((p) => p.status !== 'published'), asset_library: items(assets), brands: items(brands) };
 }
 export async function museSaveTask(ctx, account, d) {
   if (d.status === 'approved' && !canApprove(account)) throw httpError(403, 'FORBIDDEN', 'Only manager/admin Muse accounts approve. Send it to Review.');
-  const fields = { title: d.title, description: d.description, category: d.category, status: d.status ?? 'queue', priority: d.priority ?? 'normal', assignee_id: d.assignee_id, assignee_label: d.assignee_label, file_url: d.file_url, due_at: d.due_at };
-  const rec = d.id ? await svc(ctx).entities.CommandTask.update(d.id, fields) : await svc(ctx).entities.CommandTask.create({ ...fields, created_by: 'muse:' + account.username });
+  const { id, assignee_label: _ignored, ...fields } = d;
+  if (fields.assignee_id !== undefined) fields.assignee_label = (await resolveCommandPerson(ctx, fields.assignee_id))?.name ?? '';
+  const rec = id ? await svc(ctx).entities.CommandTask.update(id, fields) : await svc(ctx).entities.CommandTask.create({ status: 'queue', priority: 'normal', ...fields, created_by: 'muse:' + account.username });
   await auditMuse(ctx, account, d.id ? 'muse_task_update' : 'muse_task_create', { title: rec.title, status: rec.status });
   return rec;
 }
@@ -88,7 +91,12 @@ export async function musePostMessage(ctx, account, d) {
 export async function museQueuePost(ctx, account, d) {
   const brand = await svc(ctx).entities.Brand.get(d.brand_id);
   if (!brand) throw httpError(422, 'BRAND', 'Choose a brand.');
-  const rec = await svc(ctx).entities.ContentPost.create({ brand_id: d.brand_id, title: d.title, platform: d.platform, caption: d.caption, scheduled_at: d.scheduled_at, asset_id: d.asset_id, status: 'draft', author_id: 'muse:' + account.id, owner_id: 'muse:' + account.id });
+  if (d.asset_id) {
+    const asset = await svc(ctx).entities.ContentAsset.get(d.asset_id);
+    if (!asset || asset.brand_id !== d.brand_id) throw httpError(422, 'ASSET_BRAND', 'This asset belongs to another brand.');
+  }
+  const owner = d.owner_id ? await resolveCommandPerson(ctx, d.owner_id) : null;
+  const rec = await svc(ctx).entities.ContentPost.create({ brand_id: d.brand_id, title: d.title, platform: d.platform, caption: d.caption, scheduled_at: d.scheduled_at, asset_id: d.asset_id, status: 'draft', author_id: 'muse:' + account.id, owner_id: owner?.id ?? 'muse:' + account.id });
   await auditMuse(ctx, account, 'muse_post_queued', { title: rec.title, platform: rec.platform });
   return rec;
 }

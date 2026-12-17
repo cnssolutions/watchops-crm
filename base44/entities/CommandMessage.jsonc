@@ -35,6 +35,9 @@
     },
     "file_name": {
       "type": "string"
+    },
+    "file_uri": {
+      "type": "string"
     }
   },
   "required": [

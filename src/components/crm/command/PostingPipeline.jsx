@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { CommandAssetLibrary } from './CommandFiles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,12 +14,12 @@ const fmt = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'shor
 // Queue only: this screen can draft, review, approve and queue posts. It has
 // no publish button on purpose - publishing/scheduling on Facebook or
 // Instagram happens only after Connor approves (see Playbooks).
-export default function PostingPipeline({ queue = [], assets = [], brands = [], staff = [] }) {
+export default function PostingPipeline({ queue = [], assets = [], brands = [], staff = [], upload, openFile }) {
   const [f, setF] = useState({ brand_id: '', title: '', platform: 'Instagram', caption: '', scheduled_at: '', asset_id: '', owner_id: '' });
   const save = useAction(savePost, { keys: ['command'], success: 'Post queued as draft. Move it to review when ready.', onDone: () => setF({ ...f, title: '', caption: '', scheduled_at: '', asset_id: '' }) });
   const move = useAction(transitionPost, { keys: ['command'], success: 'Post updated.' });
   const brandName = (id) => brands.find((b) => b.id === id)?.name ?? '';
-  const ownerName = (id) => staff.find((s) => s.id === id)?.name ?? '';
+  const ownerName = (id) => staff.find((s) => s.id === id)?.name ?? 'Former team member';
   const upcoming = queue.filter((p) => p.scheduled_at).sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)));
   const unscheduled = queue.filter((p) => !p.scheduled_at);
   const row = (p) => (
@@ -54,10 +54,7 @@ export default function PostingPipeline({ queue = [], assets = [], brands = [], 
         <div className='rounded-2xl border bg-white p-5 space-y-2'><h3 className='font-semibold'>Content calendar / scheduler queue ({upcoming.length})</h3>{upcoming.map(row)}{upcoming.length === 0 && <p className='text-sm text-muted-foreground'>No dated posts queued yet. Add the first one above.</p>}</div>
         <div className='rounded-2xl border bg-white p-5 space-y-2'><h3 className='font-semibold'>Unscheduled queue ({unscheduled.length})</h3>{unscheduled.map(row)}{unscheduled.length === 0 && <p className='text-sm text-muted-foreground'>Nothing waiting for a date.</p>}</div>
       </div>
-      <div className='rounded-2xl border bg-white p-5'>
-        <div className='flex items-center justify-between'><h3 className='font-semibold'>Asset library ({assets.length})</h3><Link to='/studio' className='text-sm underline'>Open Content Studio</Link></div>
-        <div className='mt-2 grid gap-2 md:grid-cols-2'>{assets.slice(0, 30).map((a) => <div key={a.id} className='rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{a.name || a.brief || 'Untitled asset'}</span> <Badge variant='outline'>{a.type || 'asset'}</Badge> <Badge>{a.status}</Badge><div className='text-muted-foreground'>{brandName(a.brand_id)}{a.due_at ? ' · due ' + fmt(a.due_at) : ''}</div></div>)}{assets.length === 0 && <p className='text-sm text-muted-foreground'>No assets yet. Create briefs in Content Studio, edit in Canva/photo/video tools, upload finals there.</p>}</div>
-      </div>
+      <CommandAssetLibrary assets={assets} brands={brands} upload={upload} openFile={openFile} />
     </div>
   );
 }
