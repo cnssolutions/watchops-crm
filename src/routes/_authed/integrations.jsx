@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import PageHeader from "@/components/crm/PageHeader";
 import TeamRoles from "@/components/crm/integrations/TeamRoles";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/AuthContext";
+import { Button } from "@/components/ui/button";
+import { checkSaleshandy, runSaleshandyTest } from "@/lib/fns-saleshandy";
 import { getIntegrationStatus } from "@/lib/fns-misc";
 
 export const Route = createFileRoute("/_authed/integrations")({
@@ -30,6 +32,10 @@ function Integrations() {
   const { user } = useAuth();
   const get = useServerFn(getIntegrationStatus);
   const { data } = useQuery({ queryKey: ["integration-status"], queryFn: () => get(), retry: false });
+  const check = useServerFn(checkSaleshandy);
+  const run = useServerFn(runSaleshandyTest);
+  const connection = useMutation({ mutationFn: () => check() });
+  const test = useMutation({ mutationFn: () => run({ data: { confirmOwnedInbox: true } }) });
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const st = (set, last) => (!set ? "off" : last ? "connected" : "ready");
   const endpoints = [
@@ -48,6 +54,28 @@ function Integrations() {
           <Card title="Seller events (The Watch Offer form)" state={st(data.secrets.seller_events_secret, data.last_seller_event)} detail="Quote events with a signature or shared secret." last={data.last_seller_event} />
         </div>
       )}
+      <section className="rounded-2xl border bg-card p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">Saleshandy</h2>
+          <Badge variant={connection.data?.state === "connected" ? "default" : "secondary"}>
+            {connection.data?.state === "connected" ? "API verified" : data?.secrets.saleshandy_key ? "Key configured" : "Not connected"}
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">Direct Base44 connection. Add SALESHANDY_API_KEY in your Base44 app secrets. Connection testing does not send email.</p>
+        {user?.role === "admin" && <Button variant="outline" disabled={!data?.secrets.saleshandy_key || connection.isPending} onClick={() => connection.mutate()}>
+          {connection.isPending ? "Checking…" : "Test connection"}
+        </Button>}
+        {connection.data && <p className="text-sm" role="status">{{ connected: "API connection successful.", not_configured: "Add the API key first.", authorization_failed: "Key rejected or API access not enabled.", unavailable: "Could not reach Saleshandy. Try again.", unexpected_response: "Unexpected API response." }[connection.data.state]}</p>}
+        {connection.isError && <p className="text-sm text-destructive" role="alert">Connection check failed.</p>}
+        <p className="text-xs">Webhook: {origin}/api/public-routes/saleshandy/webhook</p>
+        <p className="text-xs">Webhook secret: {data?.secrets.saleshandy_webhook ? "Configured" : "Not configured"} · Owned-inbox test: {data?.secrets.saleshandy_test_ready ? "Configured" : "Disabled"}</p>
+        {user?.role === "admin" && data?.secrets.saleshandy_test_ready && <Button disabled={test.isPending || test.isSuccess} onClick={() => {
+          if (window.confirm("Enroll only the configured, approved test recipient you own?")) test.mutate();
+        }}>Enroll owned-inbox test</Button>}
+        {test.data && <p className="text-sm" role="status">{test.data.state === "reconcile" ? "Outcome uncertain. Stop and reconcile in Saleshandy; do not retry." : "Test status: " + test.data.state}</p>}
+        {test.isError && <p className="text-sm text-destructive" role="alert">Test blocked or failed. Check setup before retrying.</p>}
+        <p className="text-xs text-muted-foreground">Production automation is disabled.</p>
+      </section>
       <section className="rounded-2xl border bg-card p-5">
         <h2 className="mb-2 font-semibold">Endpoints</h2>
         <ul className="space-y-1 font-mono text-xs">{endpoints.map(([m, p]) => <li key={p}><b>{m}</b> {origin}{p}</li>)}</ul>
