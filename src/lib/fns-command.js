@@ -14,14 +14,16 @@ const items = (res) => (Array.isArray(res) ? res : res.items ?? []);
 export const getCommandCenter = createServerFn({ method: 'GET' }).middleware([requireUser]).handler(async ({ context }) => {
   requireCrm(context.user);
   const s = svc(context);
-  const [tasks, messages, campaigns, posts, assets] = await Promise.all([
+  const [tasks, messages, campaigns, reviewPosts, reviewAssets, queuePosts, libraryAssets] = await Promise.all([
     s.entities.CommandTask.list('-created_date', 300),
     s.entities.CommandMessage.list('-created_date', 100),
     s.entities.Campaign.filter({ status: 'pending_approval' }, { sort: '-created_date', limit: 50 }),
     s.entities.ContentPost.filter({ status: 'in_review' }, { sort: '-created_date', limit: 50 }),
     s.entities.ContentAsset.filter({ status: 'in_review' }, { sort: '-created_date', limit: 50 }),
+    s.entities.ContentPost.list('scheduled_at', 300),
+    s.entities.ContentAsset.list('-created_date', 200),
   ]);
-  return { tasks: items(tasks), messages: items(messages).reverse(), approvals: { campaigns: items(campaigns), posts: items(posts), assets: items(assets) } };
+  return { tasks: items(tasks), messages: items(messages).reverse(), approvals: { campaigns: items(campaigns), posts: items(reviewPosts), assets: items(reviewAssets) }, posting_queue: items(queuePosts).filter((p) => p.status !== 'published'), asset_library: items(libraryAssets) };
 });
 
 export const saveCommandTask = createServerFn({ method: 'POST' }).middleware([requireUser])
