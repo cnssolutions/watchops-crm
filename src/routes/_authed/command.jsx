@@ -5,6 +5,7 @@ import { useServerFn } from '@tanstack/react-start';
 import PageHeader from '@/components/crm/PageHeader';
 import VaultPanel from '@/components/crm/command/VaultPanel';
 import PostingPipeline from '@/components/crm/command/PostingPipeline';
+import MuseAccountsPanel from '@/components/crm/command/MuseAccountsPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,7 +21,7 @@ export const Route = createFileRoute('/_authed/command')({
   component: CommandCenter,
 });
 
-const TABS = [['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['approvals', 'Approvals'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']];
+const TABS = [['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['approvals', 'Approvals'], ['playbooks', 'Playbooks & roles'], ['muse', 'Muse accounts'], ['vault', 'Vault']];
 const STATUSES = [['queue', 'Queue'], ['in_progress', 'In progress'], ['review', 'Review'], ['approved', 'Approved'], ['blocked', 'Blocked'], ['done', 'Done']];
 const catLabel = (c) => TASK_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
 
@@ -111,6 +112,7 @@ function CommandCenter() {
         </div>
       )}
 
+      {tab === 'muse' && <MuseAccountsPanel />}
       {tab === 'vault' && <VaultPanel />}
     </div>
   );
