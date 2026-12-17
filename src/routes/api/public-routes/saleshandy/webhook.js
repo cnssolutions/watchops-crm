@@ -15,6 +15,11 @@ export const Route = createFileRoute("/api/public-routes/saleshandy/webhook")({
     })],
     handlers: {
       POST: async ({ request, context }) => {
+        // Authenticated transport check only; never process or store events in probe mode.
+        // The URL used for live tracking must not contain this query parameter.
+        if (new URL(request.url).searchParams.get("connection_test") === "1") {
+          return Response.json({ connected: true, test_only: true, events_recorded: false });
+        }
         let mapping;
         try { mapping = loadSaleshandyTestConfig({ SALESHANDY_TEST_MAP: secret("SALESHANDY_TEST_MAP") }); }
         catch { return jsonError(503, "not_configured", "Saleshandy test mapping not configured."); }
