@@ -1,0 +1,105 @@
+{
+  "name": "MuseAccount",
+  "type": "object",
+  "properties": {
+    "username": {
+      "type": "string"
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "admin",
+        "manager",
+        "outreach",
+        "creative",
+        "posting"
+      ],
+      "default": "outreach"
+    },
+    "lanes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "password_salt": {
+      "type": "string"
+    },
+    "password_hash": {
+      "type": "string"
+    },
+    "failed_attempts": {
+      "type": "number",
+      "default": 0
+    },
+    "locked_until": {
+      "type": "string"
+    },
+    "revoked": {
+      "type": "boolean",
+      "default": false
+    },
+    "invite_code_hash": {
+      "type": "string"
+    },
+    "invite_expires_at": {
+      "type": "string"
+    },
+    "session_token_hash": {
+      "type": "string"
+    },
+    "session_expires_at": {
+      "type": "string"
+    },
+    "last_login_at": {
+      "type": "string"
+    },
+    "vault_role": {
+      "type": "string",
+      "enum": [
+        "none",
+        "member",
+        "admin"
+      ],
+      "default": "none"
+    },
+    "vault_pin_salt": {
+      "type": "string"
+    },
+    "vault_pin_hash": {
+      "type": "string"
+    },
+    "vault_failed_attempts": {
+      "type": "number",
+      "default": 0
+    },
+    "vault_locked_until": {
+      "type": "string"
+    },
+    "vault_token_hash": {
+      "type": "string"
+    },
+    "vault_token_expires_at": {
+      "type": "string"
+    },
+    "created_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "username",
+    "display_name"
+  ],
+  "rls": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
