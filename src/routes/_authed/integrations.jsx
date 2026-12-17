@@ -65,7 +65,8 @@ function Integrations() {
         {user?.role === "admin" && <Button variant="outline" disabled={!data?.secrets.saleshandy_key || connection.isPending} onClick={() => connection.mutate()}>
           {connection.isPending ? "Checking…" : "Test connection"}
         </Button>}
-        {connection.data && <p className="text-sm" role="status">{{ connected: "API connection successful.", not_configured: "Add the API key first.", authorization_failed: "Key rejected or API access not enabled.", unavailable: "Could not reach Saleshandy. Try again.", unexpected_response: "Unexpected API response." }[connection.data.state]}</p>}
+        {connection.data && <p className="text-sm" role="status">{{ connected: "API connection successful.", not_configured: "Add the API key first.", authorization_failed: "Key rejected or API access not enabled.", unavailable: "Connection could not be verified. See diagnostic results below.", rate_limited: "Saleshandy rate limit reached. Wait before retrying.", unexpected_response: "Unexpected API response." }[connection.data.state]}</p>}
+        {connection.data?.attempts?.map(a => <p key={a.endpoint} className="text-xs text-muted-foreground">{a.endpoint}: {a.detail}</p>)}
         {connection.isError && <p className="text-sm text-destructive" role="alert">Connection check failed.</p>}
         <p className="text-xs">Webhook: {origin}/api/public-routes/saleshandy/webhook</p>
         <p className="text-xs">Webhook secret: {data?.secrets.saleshandy_webhook ? "Configured" : "Not configured"} · Owned-inbox test: {data?.secrets.saleshandy_test_ready ? "Configured" : "Disabled"}</p>

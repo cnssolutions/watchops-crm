@@ -1,16 +1,38 @@
 // Read-only connection check. Never return keys, provider response content or contact data.
-export async function checkSaleshandyConnection(apiKey, fetchImpl = fetch) {
-  if (!apiKey) return { state: "not_configured" };
+const endpoints = [
+  ["reference", "https://open-api.saleshandy.com/v1/sequences?pageSize=1&page=1"],
+  ["authentication guide", "https://api.saleshandy.com/api/open-api/v1/sequences?pageSize=1&page=1"],
+];
+async function probe(apiKey, endpoint, fetchImpl) {
   try {
-    const res = await fetchImpl("https://open-api.saleshandy.com/v1/sequences?pageSize=1&page=1", {
-      headers: { "x-api-key": apiKey, accept: "application/json" },
-      redirect: "error", signal: AbortSignal.timeout(10000),
+    const res = await fetchImpl(endpoint, {
+      headers: { "x-api-key": apiKey, accept: "application/json", "content-type": "application/json" },
+      redirect: "manual", signal: AbortSignal.timeout(10000),
     });
-    if (res.status === 401 || res.status === 403) return { state: "authorization_failed" };
-    if (!res.ok) return { state: "unavailable" };
-    const data = await res.json();
-    return { state: Array.isArray(data?.payload) ? "connected" : "unexpected_response" };
-  } catch { return { state: "unavailable" }; }
+    const status = res.status;
+    if (status === 401 || status === 403) return { state: "authorization_failed", detail: "HTTP " + status };
+    if (status === 429) return { state: "rate_limited", detail: "HTTP 429" };
+    if (!res.ok) return { state: "unavailable", detail: "HTTP " + status };
+    const data = await res.json().catch(() => null);
+    const valid = !data?.error && (Array.isArray(data?.payload) || Array.isArray(data?.payload?.sequences));
+    return { state: valid ? "connected" : "unexpected_response", detail: "HTTP " + status };
+  } catch (err) {
+    // Do not surface exception messages, URLs, response bodies or headers.
+    return { state: "unavailable", detail: err?.name === "TimeoutError" || err?.name === "AbortError" ? "Request timed out" : "Network/runtime error" };
+  }
+}
+export async function checkSaleshandyConnection(apiKey, fetchImpl = fetch) {
+  const key = typeof apiKey === "string" ? apiKey.trim() : "";
+  if (!key) return { state: "not_configured" };
+  const attempts = [];
+  for (const [name, endpoint] of endpoints) {
+    const result = await probe(key, endpoint, fetchImpl);
+    attempts.push({ endpoint: name, detail: result.detail });
+    if (["connected", "authorization_failed", "rate_limited"].includes(result.state)) {
+      return { state: result.state, attempts };
+    }
+  }
+  return { state: "unavailable", attempts };
 }
 
 // Reject every non-test or ineligible record. The owner explicitly opts in.

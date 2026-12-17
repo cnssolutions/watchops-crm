@@ -11,15 +11,17 @@ test("connection check is read-only and sanitizes result",async()=>{
     assert.match(url,/\/v1\/sequences\?/);
     assert.equal(opts.method,undefined);
     assert.equal(opts.headers["x-api-key"],"secret");
-    assert.equal(opts.redirect,"error");
+    assert.equal(opts.redirect,"manual");
     return Response.json({payload:[{secret:"private data"}]});
   });
-  assert.deepEqual(result,{state:"connected"});
+  assert.deepEqual(result,{state:"connected",attempts:[{endpoint:"reference",detail:"HTTP 200"}]});
 });
 test("missing, rejected and unavailable API keys are safe",async()=>{
   assert.deepEqual(await checkSaleshandyConnection("",()=>{throw Error("must not call")}),{state:"not_configured"});
-  assert.deepEqual(await checkSaleshandyConnection("x",async()=>new Response("secret",{status:403})),{state:"authorization_failed"});
-  assert.deepEqual(await checkSaleshandyConnection("x",async()=>{throw Error("secret")}),{state:"unavailable"});
+  assert.equal((await checkSaleshandyConnection("x",async()=>new Response("secret",{status:403}))).state,"authorization_failed");
+  const failed = await checkSaleshandyConnection("x",async()=>{throw Error("secret")});
+  assert.equal(failed.state,"unavailable");
+  assert.ok(!JSON.stringify(failed).includes("secret"));
 });
 test("only approved opted-in owned-inbox single-step send is eligible",()=>{
   assert.equal(eligibleTest(records),true);
@@ -52,4 +54,15 @@ test("provider events match exactly the configured send and expose only status",
   }
   assert.equal(await mapSaleshandyEvent({...payload,event:"email-sent",sequence:{...payload.sequence,id:"different"}},mapping,"hash"),null);
   assert.equal(await mapSaleshandyEvent({...payload,event:"email-opened"},mapping,"hash"),null);
+});
+
+test("alternate official endpoint only used for failed read-only probe",async()=>{
+  const calls=[];
+  const result=await checkSaleshandyConnection(" key ",async(url,opts)=>{
+    calls.push(url); assert.equal(opts.headers["x-api-key"],"key"); assert.equal(opts.redirect,"manual");
+    return calls.length===1 ? new Response(null,{status:301}) : Response.json({payload:{sequences:[]}});
+  });
+  assert.equal(result.state,"connected"); assert.equal(calls.length,2);
+  assert.match(calls[1],/^https:\/\/api\.saleshandy\.com\/api\/open-api\/v1\/sequences/);
+  assert.equal(result.attempts[0].detail,"HTTP 301");
 });
