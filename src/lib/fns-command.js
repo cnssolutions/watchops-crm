@@ -196,3 +196,55 @@ export const listVaultAudit = createServerFn({ method: 'POST' }).middleware([req
     return [...items(entries), ...items(accesses)].sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 100)
       .map((a) => ({ id: a.id, action: a.action, actor_label: a.actor_label, timestamp: a.timestamp, detail: a.after ?? null }));
   });
+
+// ---------- Muse accounts (Connor admin via Base44) ----------
+function assertAppAdmin(user) { if (user.role !== 'admin') throw httpError(403, 'FORBIDDEN', 'App admins only (Connor).'); }
+function newInviteCode() {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const raw = [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+  return raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8);
+}
+async function issueInvite(context, accountId) {
+  const code = newInviteCode();
+  await svc(context).entities.MuseAccount.update(accountId, { invite_code_hash: await sha256B64(normalizeInvite(code)), invite_expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+  return code; // shown once to Connor in the admin UI; only its hash is stored
+}
+export const listMuseAccounts = createServerFn({ method: 'GET' }).middleware([requireUser]).handler(async ({ context }) => {
+  assertAppAdmin(context.user);
+  return items(await svc(context).entities.MuseAccount.list('username', 200)).map(publicAccount);
+});
+export const createMuseAccount = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ username: z.string().trim().min(3).max(200), display_name: z.string().trim().min(1).max(200), email: z.string().max(200).optional(), role: z.enum(['admin', 'manager', 'outreach', 'creative', 'posting']), lanes: z.array(z.string().max(60)).max(10).default([]), vault_role: z.enum(['none', 'member', 'admin']).default('none') }))
+  .handler(async ({ data, context }) => {
+    assertAppAdmin(context.user);
+    const username = normalizeUsername(data.username);
+    const existing = first(await svc(context).entities.MuseAccount.filter({ username }, { limit: 1 }));
+    if (existing) throw httpError(409, 'USERNAME_TAKEN', 'That username already exists. Regenerate its invite code instead.');
+    const rec = await svc(context).entities.MuseAccount.create({ ...data, username, failed_attempts: 0, revoked: false, created_by: context.user.email });
+    const invite_code = await issueInvite(context, rec.id);
+    await audit(context, actorOf(context.user), { action: 'muse_account_created', record_type: 'MuseAccount', record_id: rec.id, after: { username, role: data.role } });
+    return { account: publicAccount(rec), invite_code };
+  });
+export const regenerateMuseInvite = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ id: z.string().max(64) }))
+  .handler(async ({ data, context }) => {
+    assertAppAdmin(context.user);
+    const account = await svc(context).entities.MuseAccount.get(data.id);
+    const invite_code = await issueInvite(context, data.id);
+    await audit(context, actorOf(context.user), { action: 'muse_invite_regenerated', record_type: 'MuseAccount', record_id: data.id, after: { username: account.username } });
+    return { username: account.username, invite_code };
+  });
+export const manageMuseAccount = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ id: z.string().max(64), action: z.enum(['revoke', 'reactivate', 'clear_lockout', 'reset_vault_pin']), role: z.enum(['admin', 'manager', 'outreach', 'creative', 'posting']).optional(), lanes: z.array(z.string().max(60)).max(10).optional(), vault_role: z.enum(['none', 'member', 'admin']).optional() }))
+  .handler(async ({ data, context }) => {
+    assertAppAdmin(context.user);
+    const patch = { ...(data.role ? { role: data.role } : {}), ...(data.lanes ? { lanes: data.lanes } : {}), ...(data.vault_role ? { vault_role: data.vault_role } : {}) };
+    if (data.action === 'revoke') Object.assign(patch, { revoked: true, session_token_hash: null, session_expires_at: null, vault_token_hash: null, vault_token_expires_at: null, invite_code_hash: null });
+    if (data.action === 'reactivate') patch.revoked = false;
+    if (data.action === 'clear_lockout') Object.assign(patch, { failed_attempts: 0, locked_until: null, vault_failed_attempts: 0, vault_locked_until: null });
+    if (data.action === 'reset_vault_pin') Object.assign(patch, { vault_pin_salt: null, vault_pin_hash: null, vault_token_hash: null, vault_token_expires_at: null });
+    const rec = await svc(context).entities.MuseAccount.update(data.id, patch);
+    await audit(context, actorOf(context.user), { action: 'muse_account_' + data.action, record_type: 'MuseAccount', record_id: data.id, after: { username: rec.username, role: rec.role, vault_role: rec.vault_role } });
+    return publicAccount(rec);
+  });
