@@ -35,7 +35,7 @@ export async function sha256B64(text) {
 }
 async function pinDigest(pin, saltB64, masterKeyB64) {
   const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 210000, hash: 'SHA-256' }, base, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 100000 /* workerd PBKDF2 cap */, hash: 'SHA-256' }, base, 256);
   const hmac = await crypto.subtle.importKey('raw', masterBytes(masterKeyB64), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64(await crypto.subtle.sign('HMAC', hmac, bits));
 }
@@ -57,7 +57,7 @@ export async function verifyPin(pin, access, masterKeyB64) {
 // VAULT_MASTER_KEY is set). Vault PINs above stay separate and peppered.
 async function passwordDigest(password, saltB64) {
   const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 210000, hash: 'SHA-256' }, base, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 100000 /* workerd PBKDF2 cap */, hash: 'SHA-256' }, base, 256);
   return b64(bits);
 }
 export async function hashPassword(password) {
