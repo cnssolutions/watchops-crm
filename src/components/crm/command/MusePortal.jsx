@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { PLAYBOOKS, TASK_CATEGORIES } from '@/lib/playbooks';
+
+const KEY = 'muse_session_token';
+async function api(action, body = {}, token) {
+  const res = await fetch('/api/public-routes/muse', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ action, ...body }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+const catLabel = (c) => TASK_CATEGORIES.find(([k]) => k === c)?.[1] ?? c;
+
+// Muse-account portal: username + password login (no Base44 account).
+// Queue-only posting, cold outreach paused, vault PIN separate.
+export default function MusePortal() {
+  const [token, setToken] = useState(() => (typeof window === 'undefined' ? null : localStorage.getItem(KEY)));
+  const [mode, setMode] = useState('login');
+  const [cred, setCred] = useState({ username: '', password: '', code: '' });
+  const [data, setData] = useState(null);
+  const [tab, setTab] = useState('queue');
+  const [task, setTask] = useState({ title: '', category: 'posting', description: '' });
+  const [msg, setMsg] = useState('');
+  const [post, setPost] = useState({ brand_id: '', title: '', platform: 'Instagram', caption: '', scheduled_at: '' });
+  const [vault, setVault] = useState({ status: null, pin: '', token: null, entries: [], revealed: {} });
+  const [busy, setBusy] = useState(false);
+  async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); return r; } catch (e) { toast.error(e.message); if (/Session expired|Log in/.test(e.message)) { localStorage.removeItem(KEY); setToken(null); setData(null); } return null; } finally { setBusy(false); } }
+  async function load(t = token) { if (!t) return; const d = await run(() => api('command', {}, t)); if (d) setData(d); }
+  useEffect(() => { load(); }, []);
+  async function submitCred() {
+    const r = await run(() => mode === 'login' ? api('login', { username: cred.username, password: cred.password }) : api('redeem', { username: cred.username, code: cred.code, password: cred.password }), mode === 'login' ? 'Logged in.' : 'Password set and logged in.');
+    if (r) { localStorage.setItem(KEY, r.token); setToken(r.token); setCred({ username: '', password: '', code: '' }); load(r.token); }
+  }
+  if (!token || !data) return (
+    <div className='mx-auto max-w-md p-6'>
+      <h1 className='text-3xl font-bold'>Muse login</h1>
+      <p className='mt-2 text-sm text-muted-foreground'>Command Center for Muse accounts. No Base44 account or invite needed - use the username Connor gave you. Production cold outreach is paused; nothing publishes without Connor approval.</p>
+      <div className='mt-4 flex gap-2'><Button size='sm' variant={mode === 'login' ? 'default' : 'outline'} onClick={() => setMode('login')}>Log in</Button><Button size='sm' variant={mode === 'redeem' ? 'default' : 'outline'} onClick={() => setMode('redeem')}>First time - redeem invite code</Button></div>
+      <div className='mt-4 space-y-3 rounded-2xl border bg-white p-5'>
+        <Input placeholder='Username (your Muse email)' autoComplete='username' value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} />
+        {mode === 'redeem' && <Input placeholder='One-time invite code from Connor' value={cred.code} onChange={(e) => setCred({ ...cred, code: e.target.value })} />}
+        <Input type='password' placeholder={mode === 'redeem' ? 'Set your password (10+ characters)' : 'Password'} autoComplete={mode === 'redeem' ? 'new-password' : 'current-password'} value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && submitCred()} />
+        <Button className='w-full' disabled={busy || !cred.username || !cred.password || (mode === 'redeem' && !cred.code)} onClick={submitCred}>{mode === 'login' ? 'Log in' : 'Set password and log in'}</Button>
+        <p className='text-xs text-muted-foreground'>5 failed logins locks the account for 15 minutes. Forgot your password? Ask Connor for a new invite/reset code.</p>
+      </div>
+    </div>
+  );
+  const a = data.account;
+  return (
+    <div className='mx-auto max-w-6xl p-4 md:p-8'>
+      <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
+      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => { setTab(k); if (k === 'vault') run(async () => setVault((v) => ({ ...v, status: undefined })) || api('vault_status', {}, token).then((s) => setVault((v) => ({ ...v, status: s })))); }}>{l}</Button>)}</div>
+
+      {tab === 'queue' && <div className='mt-4 space-y-4'>
+        <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>New task</h3><div className='flex flex-wrap gap-2'><Input placeholder='Task title' value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} className='max-w-md' /><select className='h-10 rounded-md border bg-white px-2 text-sm' value={task.category} onChange={(e) => setTask({ ...task, category: e.target.value })}>{TASK_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div><Textarea placeholder='Brief / handoff notes' value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} /><Button disabled={!task.title.trim()} onClick={async () => { if (await run(() => api('save_task', task, token), 'Task queued.')) { setTask({ title: '', category: 'posting', description: '' }); load(); } }}>Add to queue</Button></div>
+        <div className='grid gap-4 md:grid-cols-3'>{['queue', 'in_progress', 'review', 'approved', 'blocked', 'done'].map((status) => <div key={status} className='rounded-2xl border bg-white p-4 space-y-2'><h3 className='font-semibold capitalize'>{status.replace('_', ' ')} ({data.tasks.filter((t) => t.status === status).length})</h3>{data.tasks.filter((t) => t.status === status).map((t) => <div key={t.id} className='rounded-xl bg-secondary/60 p-3 text-sm'><div className='font-medium'>{t.title}</div><Badge variant='outline'>{catLabel(t.category)}</Badge>{t.description && <p className='mt-1 line-clamp-3 text-muted-foreground'>{t.description}</p>}<div className='mt-2 flex flex-wrap gap-1'>{['queue', 'in_progress', 'review', 'done', 'blocked'].filter((s) => s !== status).map((s) => <Button key={s} size='sm' variant='outline' onClick={async () => { await run(() => api('save_task', { id: t.id, title: t.title, category: t.category, status: s }, token)); load(); }}>{s.replace('_', ' ')}</Button>)}</div></div>)}</div>)}</div>
+      </div>}
+
+      {tab === 'posting' && <div className='mt-4 space-y-4'>
+        <div className='rounded-2xl bg-amber-100 p-4 text-sm text-amber-900'><strong>Queue only.</strong> Draft, review and approve here. Nothing publishes or is scheduled on Facebook/Instagram without Connor approval.</div>
+        <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>Queue a scheduled post</h3><div className='grid gap-2 md:grid-cols-4'><select className='h-10 rounded-md border bg-white px-2 text-sm' value={post.brand_id} onChange={(e) => setPost({ ...post, brand_id: e.target.value })}><option value=''>Brand…</option>{data.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select><select className='h-10 rounded-md border bg-white px-2 text-sm' value={post.platform} onChange={(e) => setPost({ ...post, platform: e.target.value })}>{['Instagram', 'Facebook', 'TikTok', 'YouTube Shorts', 'YouTube', 'LinkedIn', 'Other'].map((p) => <option key={p}>{p}</option>)}</select><Input type='datetime-local' value={post.scheduled_at} onChange={(e) => setPost({ ...post, scheduled_at: e.target.value })} /><Input placeholder='Post title / hook' value={post.title} onChange={(e) => setPost({ ...post, title: e.target.value })} /></div><Textarea placeholder='Caption draft' value={post.caption} onChange={(e) => setPost({ ...post, caption: e.target.value })} /><Button disabled={!post.brand_id || !post.title.trim()} onClick={async () => { if (await run(() => api('queue_post', { ...post, caption: post.caption || undefined, scheduled_at: post.scheduled_at ? new Date(post.scheduled_at).toISOString() : undefined }, token), 'Post queued as draft.')) { setPost({ ...post, title: '', caption: '', scheduled_at: '' }); load(); } }}>Add to queue (draft)</Button></div>
+        <div className='rounded-2xl border bg-white p-5 space-y-2'><h3 className='font-semibold'>Scheduler queue ({data.posting_queue.length})</h3>{data.posting_queue.map((p) => <div key={p.id} className='rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{p.title}</span> <Badge variant='outline'>{p.platform}</Badge> <Badge>{p.status}</Badge> <span className='text-muted-foreground'>{p.scheduled_at ? new Date(p.scheduled_at).toLocaleString() : 'No date'}</span><div className='mt-2 flex gap-2'>{p.status === 'draft' && <Button size='sm' onClick={async () => { await run(() => api('transition_post', { id: p.id, to: 'in_review' }, token)); load(); }}>Send to review</Button>}{p.status === 'in_review' && <Button size='sm' onClick={async () => { await run(() => api('transition_post', { id: p.id, to: 'approved' }, token), 'Approved.'); load(); }}>Approve (manager)</Button>}{p.status === 'approved' && <Button size='sm' variant='outline' onClick={async () => { await run(() => api('transition_post', { id: p.id, to: 'scheduled' }, token)); load(); }}>Scheduled queue</Button>}</div></div>)}</div>
+        <div className='rounded-2xl border bg-white p-5'><h3 className='font-semibold'>Asset library ({data.asset_library.length})</h3><div className='mt-2 grid gap-2 md:grid-cols-2'>{data.asset_library.slice(0, 30).map((x) => <div key={x.id} className='rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{x.name || x.brief || 'Asset'}</span> <Badge variant='outline'>{x.status}</Badge></div>)}</div></div>
+      </div>}
+
+      {tab === 'chat' && <div className='mt-4 space-y-4'><div className='rounded-2xl border bg-white p-5 space-y-3'><Textarea placeholder='Message for the team. No passwords here - use the Vault.' value={msg} onChange={(e) => setMsg(e.target.value)} /><Button disabled={!msg.trim()} onClick={async () => { if (await run(() => api('post_message', { body: msg }, token), 'Posted.')) { setMsg(''); load(); } }}>Post</Button></div>{data.messages.slice().reverse().map((m) => <div key={m.id} className='rounded-2xl border bg-white p-4 text-sm'><span className='font-medium'>{m.author_label}</span><p className='mt-1 whitespace-pre-wrap'>{m.body}</p></div>)}</div>}
+
+      {tab === 'playbooks' && <div className='mt-4 space-y-4'>{PLAYBOOKS.map((p) => <div key={p.id} className='rounded-2xl border bg-white p-5'><h3 className='font-semibold'>{p.title}</h3><ol className='mt-2 list-decimal space-y-1 pl-5 text-sm'>{p.steps.map((s) => <li key={s}>{s}</li>)}</ol></div>)}</div>}
+
+      {tab === 'vault' && <div className='mt-4 rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>Vault (separate PIN)</h3>{!vault.status ? <p className='text-sm text-muted-foreground'>Loading…</p> : vault.status.vault_role === 'none' ? <p className='text-sm'>Connor has not granted you vault access yet.</p> : !vault.status.configured ? <p className='text-sm'>Vault is not configured yet (Connor must set the master key secret). No real passwords until the dummy test passes.</p> : !vault.token ? <div className='flex flex-wrap gap-2'><Input type='password' inputMode='numeric' placeholder={vault.status.pin_set ? 'Vault PIN' : 'Set vault PIN (6-12 digits)'} value={vault.pin} onChange={(e) => setVault({ ...vault, pin: e.target.value })} className='max-w-xs' />{vault.status.pin_set ? <Button onClick={async () => { const r = await run(() => api('vault_unlock', { pin: vault.pin }, token), 'Vault unlocked for 5 minutes.'); if (r) { const entries = await api('vault_list', { vault_token: r.vault_token }, token); setVault({ ...vault, pin: '', token: r.vault_token, entries }); setTimeout(() => setVault((v) => ({ ...v, token: null, entries: [], revealed: {} })), 5 * 60 * 1000); } }}>Unlock</Button> : <Button onClick={async () => { if (await run(() => api('vault_set_pin', { pin: vault.pin }, token), 'Vault PIN set. Now unlock.')) setVault({ ...vault, pin: '', status: { ...vault.status, pin_set: true } }); }}>Set PIN</Button>}</div> : <div className='space-y-2'><Button variant='outline' onClick={() => setVault({ ...vault, token: null, entries: [], revealed: {} })}>Lock now</Button>{vault.entries.map((e) => <div key={e.id} className='flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 p-3 text-sm'><span className='font-medium'>{e.service}</span><span className='text-muted-foreground'>{e.username}</span>{vault.revealed[e.id] ? <code>{vault.revealed[e.id]}</code> : <span>••••••••</span>}<span className='ml-auto flex gap-2'><Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { vault_token: vault.token, id: e.id, purpose: 'view' }, token)); if (r) setVault((v) => ({ ...v, revealed: { ...v.revealed, [e.id]: r.password } })); }}>View</Button><Button size='sm' variant='outline' onClick={async () => { const r = await run(() => api('vault_reveal', { vault_token: vault.token, id: e.id, purpose: 'copy' }, token)); if (r) { await navigator.clipboard.writeText(r.password); toast.success('Copied (audited).'); } }}>Copy</Button></span></div>)}{vault.entries.length === 0 && <p className='text-sm text-muted-foreground'>No entries you can access yet.</p>}</div>}</div>}
+    </div>
+  );
+}
