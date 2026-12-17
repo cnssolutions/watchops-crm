@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth-middleware';
 import { svc, first, crmRole, httpError, audit, actorOf } from '@/lib/crm-core.server';
 import { encryptSecret, decryptSecret, hashPin, verifyPin, randomB64, sha256B64, nextLockout, masterKeyConfigured, UNLOCK_TTL_MS } from '@/lib/vault-crypto';
 import { masterKey, ensureAccess, getAccess, requireUnlocked, assertVaultAdmin, canSeeEntry, auditVault, publicEntry } from '@/lib/vault.server';
+import { normalizeUsername, normalizeInvite, publicAccount } from '@/lib/muse-auth.server';
 
 const pin = z.string().regex(/^\d{6,12}$/, 'PIN must be 6-12 digits (8+ recommended).');
 const token = z.string().min(20).max(200);
