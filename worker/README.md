@@ -93,3 +93,18 @@ Deploy only after the unit and contract tests pass, the CRM is live, and a stagi
 - `test/`: unit tests for signatures, webhooks, and the send cycle, plus the contract test
 
 Keep this folder plain JavaScript, matching the rest of the repo.
+
+## Saleshandy integration (single owned-inbox test only)
+
+The adapter uses the documented synchronous [prospect import](https://developer.saleshandy.com/api-reference/prospects/import) API and [webhook examples](https://docs.saleshandy.com/en/articles/9207215-example-webhook-data). It does not create or activate sequences. Keep the default mock provider and all sending disabled until review.
+
+Before any live test:
+- Rotate the mailbox password exposed in a screenshot and update the connected account. Confirm provider policy permits the intended use; IONOS requires consent for commercial/mass mail, so do not use it for unsolicited campaigns.
+- In Saleshandy, obtain an API key and use an isolated, paused, single-step test sequence with exactly one approved sender. Create custom subject/body fields and insert their merge tags using Saleshandy's editor; confirm the body and subject render exactly, with no extra sends or follow-ups. Obtain the actual field IDs and step ID. The API sequence ID is hashed while webhook examples use a numeric sequence ID: confirm the actual webhook sequence ID and sender against an owned-inbox test before relying on matching.
+- Set Worker secrets with Wrangler: SALESHANDY_API_KEY and SALESHANDY_WEBHOOK_SECRET (random, at least 32 characters). Configure Saleshandy webhook POST to /webhooks/saleshandy, custom header x-watchops-webhook-token with the same secret, and subscribe to email sent, reply received, email bounced, prospect unsubscribed. Confirm webhook access on the selected subscription.
+- Configure SALESHANDY_TEST_MAP with campaignId, sendId (WatchOps record IDs), sequenceId (webhook ID), stepId, emailFieldId, subjectFieldId, bodyFieldId, recipient (a mailbox you control), sender (authorized test mailbox). Do not commit real secrets.
+- Test-only guard requires SALESHANDY_TEST_ENABLED=true, SENDING_ENABLED=true, PROVIDER=saleshandy, ALLOWED_SEND_IDS equal to the single mapped send, MAX_PER_RUN=1 and MAX_CONSECUTIVE_FAILURES=1. Do not enable until explicitly approved. Ensure the CRM test send is approved and only contains the owned recipient.
+- Import success is enrolled, not sent. Only matching webhook confirms sent; duplicate/unknown import status is deferred, not assumed successful. Stop the worker and reconcile import results manually if ambiguous; never overwrite existing prospects. Webhook retries depend on provider behavior and an early event may need manual replay.
+- Verify one sent event, one reply, and an opt-out against the owned recipient. Then turn off both sending switches. Production campaigns are deliberately not implemented here: require provider-policy review, real API and webhook verification, durable import reconciliation, sender/sequence validation, opt-out propagation, and multi-step design before widening the scope.
+
+No open/click tracking or reply body capture is added; CRM receives only existing event metadata.

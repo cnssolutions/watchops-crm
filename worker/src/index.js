@@ -1,6 +1,6 @@
 import { json } from "./json.js";
 import { runSendCycle } from "./sendCycle.js";
-import { handleProviderWebhook, handleSmartleadWebhook } from "./webhook.js";
+import { handleProviderWebhook, handleSmartleadWebhook, handleSaleshandyWebhook } from "./webhook.js";
 
 export default {
   async fetch(request, env) {
@@ -12,6 +12,10 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/webhooks/provider") {
       return handleProviderWebhook(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/webhooks/saleshandy") {
+      return handleSaleshandyWebhook(request, env);
     }
 
     const smartlead = url.pathname.match(/^\/webhooks\/smartlead\/([^/]+)$/);

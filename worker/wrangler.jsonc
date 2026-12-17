@@ -13,6 +13,9 @@
     "SENDING_ENABLED": "false",
     // Smartlead: JSON map of CRM campaign id -> Smartlead campaign id. Secrets: SMARTLEAD_API_KEY, SMARTLEAD_WEBHOOK_TOKEN.
     "SMARTLEAD_CAMPAIGN_MAP": "",
+    // Saleshandy is test-only. Credentials belong in Worker secrets.
+    "SALESHANDY_TEST_ENABLED": "false",
+    "SALESHANDY_TEST_MAP": "",
     // Optional comma-separated send ids. Empty means no allowlist.
     "ALLOWED_SEND_IDS": "",
     "PROVIDER": "mock",
