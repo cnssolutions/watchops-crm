@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ export default function MusePortal() {
   const [token, setToken] = useState(() => (typeof window === 'undefined' ? null : localStorage.getItem(KEY)));
   const [mode, setMode] = useState('login');
   const [cred, setCred] = useState({ username: '', password: '', code: '' });
+  const formRef = useRef(null);
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('queue');
   const [task, setTask] = useState({ title: '', category: 'posting', description: '' });
@@ -31,22 +32,45 @@ export default function MusePortal() {
   async function run(fn, success) { setBusy(true); try { const r = await fn(); if (success) toast.success(success); return r; } catch (e) { toast.error(e.message); if (/Session expired|Log in/.test(e.message)) { localStorage.removeItem(KEY); setToken(null); setData(null); } return null; } finally { setBusy(false); } }
   async function load(t = token) { if (!t) return; const d = await run(() => api('command', {}, t)); if (d) setData(d); }
   useEffect(() => { load(); }, []);
-  async function submitCred() {
-    const r = await run(() => mode === 'login' ? api('login', { username: cred.username, password: cred.password }) : api('redeem', { username: cred.username, code: cred.code, password: cred.password }), mode === 'login' ? 'Logged in.' : 'Password set and logged in.');
-    if (r) { localStorage.setItem(KEY, r.token); setToken(r.token); setCred({ username: '', password: '', code: '' }); load(r.token); }
+  // Password managers can set DOM values without dispatching React input events.
+  // Keep the fields uncontrolled so unrelated renders never erase autofilled values.
+  function syncCred() {
+    const form = formRef.current;
+    if (!form) return;
+    const fields = new FormData(form);
+    const next = { username: String(fields.get('username') ?? ''), password: String(fields.get('password') ?? ''), code: String(fields.get('code') ?? '') };
+    setCred((prev) => prev.username === next.username && prev.password === next.password && prev.code === next.code ? prev : next);
+  }
+  useEffect(() => {
+    if (token && data) return;
+    syncCred();
+    const interval = setInterval(syncCred, 200);
+    return () => clearInterval(interval);
+  }, [token, data, mode]);
+  async function submitCred(event) {
+    event.preventDefault();
+    if (busy) return;
+    // Read live form values at submission, even before the next polling tick.
+    const fields = new FormData(event.currentTarget);
+    const username = String(fields.get('username') ?? '');
+    const password = String(fields.get('password') ?? '');
+    const code = String(fields.get('code') ?? '');
+    if (!username.trim() || !password || (mode === 'redeem' && !code.trim())) return;
+    const r = await run(() => mode === 'login' ? api('login', { username, password }) : api('redeem', { username, code, password }), mode === 'login' ? 'Logged in.' : 'Password set and logged in.');
+    if (r) { formRef.current?.reset(); localStorage.setItem(KEY, r.token); setToken(r.token); setCred({ username: '', password: '', code: '' }); load(r.token); }
   }
   if (!token || !data) return (
     <div className='mx-auto max-w-md p-6'>
       <h1 className='text-3xl font-bold'>Muse login</h1>
       <p className='mt-2 text-sm text-muted-foreground'>Command Center for Muse accounts. No Base44 account or invite needed - use the username Connor gave you. Production cold outreach is paused; nothing publishes without Connor approval.</p>
       <div className='mt-4 flex gap-2'><Button size='sm' variant={mode === 'login' ? 'default' : 'outline'} onClick={() => setMode('login')}>Log in</Button><Button size='sm' variant={mode === 'redeem' ? 'default' : 'outline'} onClick={() => setMode('redeem')}>First time - redeem invite code</Button></div>
-      <div className='mt-4 space-y-3 rounded-2xl border bg-white p-5'>
-        <Input placeholder='Username (your Muse email)' autoComplete='username' value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} />
-        {mode === 'redeem' && <Input placeholder='One-time invite code from Connor' value={cred.code} onChange={(e) => setCred({ ...cred, code: e.target.value })} />}
-        <Input type='password' placeholder={mode === 'redeem' ? 'Set your password (10+ characters)' : 'Password'} autoComplete={mode === 'redeem' ? 'new-password' : 'current-password'} value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && submitCred()} />
-        <Button className='w-full' disabled={busy || !cred.username || !cred.password || (mode === 'redeem' && !cred.code)} onClick={submitCred}>{mode === 'login' ? 'Log in' : 'Set password and log in'}</Button>
+      <form key={mode} ref={formRef} onSubmit={submitCred} onChange={syncCred} className='mt-4 space-y-3 rounded-2xl border bg-white p-5'>
+        <Input name='username' required placeholder='Username (your Muse email)' autoComplete='username' />
+        {mode === 'redeem' && <Input name='code' type='text' required autoComplete='one-time-code' placeholder='One-time invite code from Connor' />}
+        <Input name='password' type='password' required placeholder={mode === 'redeem' ? 'Set your password (10+ characters)' : 'Password'} autoComplete={mode === 'redeem' ? 'new-password' : 'current-password'} />
+        <Button type='submit' className='w-full' disabled={busy || !cred.username || !cred.password || (mode === 'redeem' && !cred.code)}>{mode === 'login' ? 'Log in' : 'Set password and log in'}</Button>
         <p className='text-xs text-muted-foreground'>5 failed logins locks the account for 15 minutes. Forgot your password? Ask Connor for a new invite/reset code.</p>
-      </div>
+      </form>
     </div>
   );
   const a = data.account;
