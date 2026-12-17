@@ -1,3 +1,5 @@
+import { mapSaleshandyEvent } from "./providers/saleshandy-events.js";
+import { loadSaleshandyTestConfig } from "./providers/saleshandy.js";
 import { createBase44Client } from "./base44Client.js";
 import { loadConfig, requireSecret } from "./config.js";
 import { sha256Hex, timingSafeEqual, verifySignature } from "./crypto.js";
@@ -125,4 +127,37 @@ export async function handleSmartleadWebhook(request, env, token, deps = {}) {
   const event = normalizeEvent(mapped);
   if (!event) return json({ accepted: true, ignored: "unusable" }, 202);
   return forwardEvent(event, env, deps);
+}
+
+
+// Saleshandy supports custom webhook HTTP headers. Use an independent secret.
+export async function handleSaleshandyWebhook(request, env, deps = {}) {
+  let secret, mapping;
+  try {
+    secret = requireSecret(env, "SALESHANDY_WEBHOOK_SECRET");
+    mapping = loadSaleshandyTestConfig(env);
+    if (secret.length < 32) throw new Error("short secret");
+  } catch { return json({ error: "not_configured" }, 503); }
+  if (!timingSafeEqual(secret, request.headers.get("x-watchops-webhook-token"))) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) {
+    return json({ error: "payload_too_large" }, 413);
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
+  let payload;
+  try { payload = JSON.parse(raw); }
+  catch { return json({ error: "invalid_json" }, 400); }
+  const mapped = await mapSaleshandyEvent(payload, mapping, await sha256Hex(raw));
+  const event = normalizeEvent(mapped);
+  if (!event) return json({ accepted: true, ignored: true }, 202);
+  // A webhook may race the enrollment report. Unknown references are retryable here.
+  try {
+    const client = deps.client ?? createBase44Client({
+      baseUrl: loadConfig(env).baseUrl, token: requireSecret(env, "WORKER_API_TOKEN"),
+    });
+    await client.postEvent(event);
+  } catch { return json({ error: "forward_failed" }, 502); }
+  return json({ accepted: true }, 202);
 }

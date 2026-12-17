@@ -1,6 +1,7 @@
 import { ConfigError } from "../errors.js";
 import { requireSecret } from "../config.js";
 import { createMockProvider } from "./mock.js";
+import { createSaleshandyProvider, loadSaleshandyTestConfig } from "./saleshandy.js";
 import { createSmartleadProvider } from "./smartlead.js";
 
 // Picks the provider named in config. Providers that need credentials read them from env here.
@@ -13,6 +14,11 @@ export function getProvider(providerName, env = {}) {
       return createSmartleadProvider({
         apiKey: requireSecret(env, "SMARTLEAD_API_KEY"),
         campaignMap: loadSmartleadCampaignMap(env),
+      });
+    case "saleshandy":
+      return createSaleshandyProvider({
+        apiKey: requireSecret(env, "SALESHANDY_API_KEY"),
+        mapping: loadSaleshandyTestConfig(env),
       });
     default:
       throw new ConfigError(`provider "${providerName}" is not implemented yet`);

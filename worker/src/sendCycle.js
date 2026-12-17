@@ -1,7 +1,8 @@
 import { createBase44Client, MAX_PAGE_SIZE } from "./base44Client.js";
 import { loadConfig, loadSenders, requireSecret } from "./config.js";
 import { isEmailAddress } from "./email.js";
-import { PermanentSendError } from "./errors.js";
+import { ConfigError, PermanentSendError } from "./errors.js";
+import { loadSaleshandyTestConfig } from "./providers/saleshandy.js";
 import { getProvider } from "./providers/index.js";
 
 const MAX_SUBJECT_LENGTH = 300;
@@ -30,6 +31,14 @@ export async function runSendCycle(env, deps = {}) {
   // Live sending is off unless SENDING_ENABLED=true. When off, nothing is fetched or sent.
   if (!config.sendingEnabled) {
     return { disabled: true, pages: 0, fetched: 0, enrolled: 0, sent: 0, failed: 0, deferred: 0, skipped: 0, reportErrors: 0, stoppedEarly: false };
+  }
+  if (config.providerName === "saleshandy") {
+    // Require an explicit single test allowlist AND a separate safety switch.
+    if (env.SALESHANDY_TEST_ENABLED !== "true" || config.allowedSendIds?.size !== 1 ||
+        config.maxPerRun !== 1 || config.maxConsecutiveFailures !== 1 ||
+        !config.allowedSendIds.has(loadSaleshandyTestConfig(env).sendId)) {
+      throw new ConfigError("Saleshandy requires an explicitly scoped single-test run");
+    }
   }
   const senders = deps.senders ?? loadSenders(env);
   const client =
