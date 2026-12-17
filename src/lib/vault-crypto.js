@@ -53,6 +53,21 @@ export async function verifyPin(pin, access, masterKeyB64) {
   if (!access?.pin_salt || !access?.pin_hash) return false;
   return timingEqual(await pinDigest(pin, access.pin_salt, masterKeyB64), access.pin_hash);
 }
+// Muse-account passwords: PBKDF2 (no vault pepper, so login works before
+// VAULT_MASTER_KEY is set). Vault PINs above stay separate and peppered.
+async function passwordDigest(password, saltB64) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(saltB64), iterations: 210000, hash: 'SHA-256' }, base, 256);
+  return b64(bits);
+}
+export async function hashPassword(password) {
+  const password_salt = randomB64(16);
+  return { password_salt, password_hash: await passwordDigest(password, password_salt) };
+}
+export async function verifyPassword(password, account) {
+  if (!account?.password_salt || !account?.password_hash) return false;
+  return timingEqual(await passwordDigest(password, account.password_salt), account.password_hash);
+}
 // 5 wrong PINs locks unlocking for 15 minutes (enforced server-side).
 export const MAX_PIN_FAILURES = 5;
 export const PIN_LOCKOUT_MS = 15 * 60 * 1000;
