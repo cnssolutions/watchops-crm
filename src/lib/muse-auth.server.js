@@ -2,6 +2,7 @@ import { svc, first, httpError } from '@/lib/crm-core.server';
 import { hashPassword, verifyPassword, randomB64, sha256B64, timingEqual, nextLockout, masterKeyConfigured, encryptSecret, decryptSecret } from '@/lib/vault-crypto';
 import { listCommandPeople, resolveCommandPerson } from '@/lib/command-people.server';
 import { effectiveLanes } from '@/lib/command-people';
+import { activityPermission } from '@/lib/muse-hq';
 import { masterKey, publicEntry } from '@/lib/vault.server';
 
 // Muse-account login: username + password, no Base44 account or invite.
@@ -66,6 +67,15 @@ export async function museLogout(ctx, account) {
 }
 const canApprove = (a) => ['admin', 'manager'].includes(a.role);
 
+// Explicit check-in only; polling and login never manufacture work reports.
+export async function museReportActivity(ctx, account, d) {
+  const task = d.task_id ? await svc(ctx).entities.CommandTask.get(d.task_id) : null;
+  const error = activityPermission(account, d, task);
+  if (error) throw httpError(422, 'HQ_ACTIVITY', error);
+  const at = new Date().toISOString();
+  await svc(ctx).entities.MuseAccount.update(account.id, { hq_activity_state: d.state, hq_activity_task_id: d.task_id || '', hq_activity_at: at });
+  return { ok: true, at, state: d.state };
+}
 export async function museCommandData(ctx, account) {
   const s = svc(ctx);
   const [tasks, messages, queue, assets, brands, people] = await Promise.all([

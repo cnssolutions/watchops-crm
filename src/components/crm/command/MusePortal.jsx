@@ -30,6 +30,7 @@ export default function MusePortal() {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('queue');
   const [hqStale, setHqStale] = useState(false);
+  const [activity, setActivity] = useState({state:'available', task_id:''});
   const [task, setTask] = useState({ title: '', category: 'posting', description: '', assignee_id: '' });
   const [msg, setMsg] = useState('');
   const [chatFile, setChatFile] = useState(null);
@@ -147,12 +148,28 @@ export default function MusePortal() {
   );
   const a = data.account;
   const people = data.people ?? [];
+  const neededStatus = {working:'in_progress',reviewing:'review',blocked:'blocked'}[activity.state];
+  const reportingTasks = neededStatus ? data.tasks.filter(t => t.status===neededStatus && (t.assignee_id==='muse:'+a.id || (activity.state==='reviewing' && ['manager','admin'].includes(a.role)))) : [];
+  const ownActivity = people.find(p=>p.id==='muse:'+a.id)?.activity;
+
   return (
     <div className='mx-auto max-w-6xl p-4 md:p-8'>
       <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { poller.current?.stop(); await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
       <div className='mt-4 flex flex-wrap gap-2'>{[['hq', 'Muse HQ'], ['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
 
-      {tab === 'hq' && <div className='mt-4'><Suspense fallback={<p className='text-sm text-muted-foreground'>Loading headquarters…</p>}><MuseHQ data={data} isStale={hqStale} onOpenQueue={(id) => { setTask(t => t.title || t.description ? t : {...t, assignee_id:id}); setTab('queue'); }} onOpenChat={() => setTab('chat')} /></Suspense></div>}
+      {tab === 'hq' && <div className='mt-4 space-y-3'>
+        <section className='rounded-xl border bg-white p-4'>
+          <h2 className='font-semibold'>Report my activity</h2>
+          <p className='mt-1 text-xs text-muted-foreground'>Check in only when you are actually available or performing a task. Working, reviewing and blocked require a matching CRM task. Status expires after 20 minutes. No automatic check-ins.</p>
+          {ownActivity?.at && <p className='mt-2 text-xs text-muted-foreground'>Last report: {ownActivity.state?.replace('_',' ')} · {new Date(ownActivity.at).toLocaleString()}</p>}
+          <div className='mt-3 flex flex-wrap gap-2'>
+            <select aria-label='My activity status' className='h-10 rounded-md border bg-white px-2 text-sm' value={activity.state} onChange={e=>setActivity({state:e.target.value,task_id:''})}>{[['available','Available / standing by'],['working','Working on task'],['reviewing','Reviewing task'],['blocked','Blocked'],['off_duty','Off duty']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+            {neededStatus&&<select aria-label='Activity task' className='h-10 max-w-full rounded-md border bg-white px-2 text-sm' value={activity.task_id} onChange={e=>setActivity(v=>({...v,task_id:e.target.value}))}><option value=''>Choose matching task…</option>{reportingTasks.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>}
+            <Button disabled={busy || (neededStatus && !reportingTasks.some(t=>t.id===activity.task_id))} onClick={async()=>{if(await run(()=>api('report_activity',{state:activity.state,...(neededStatus?{task_id:activity.task_id}:{})},token),'Activity reported.'))await load();}}>Report activity</Button>
+          </div>
+          {neededStatus&&!reportingTasks.length&&<p className='mt-2 text-xs text-amber-700'>No matching task. Update your actual task in the Task queue first, or report Available.</p>}
+        </section>
+        <Suspense fallback={<p className='text-sm text-muted-foreground'>Loading headquarters…</p>}><MuseHQ data={data} isStale={hqStale} onOpenQueue={(id) => { setTask(t => t.title || t.description ? t : {...t, assignee_id:id}); setTab('queue'); }} onOpenChat={() => setTab('chat')} /></Suspense></div>}
 
       {tab === 'queue' && <div className='mt-4 space-y-4'>
         <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>New task</h3><div className='flex flex-wrap gap-2'><Input placeholder='Task title' value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} className='max-w-md' /><select className='h-10 rounded-md border bg-white px-2 text-sm' value={task.category} onChange={(e) => setTask({ ...task, category: e.target.value })}>{TASK_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label='Assign to' className='h-10 rounded-md border bg-white px-2 text-sm' value={task.assignee_id} onChange={(e) => setTask({ ...task, assignee_id: e.target.value })}><option value=''>Assign to…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} - {p.crm_role}</option>)}</select></div><Textarea placeholder='Brief / handoff notes' value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} /><Button disabled={!task.title.trim()} onClick={async () => { if (await run(() => api('save_task', task, token), 'Task queued.')) { setTask({ title: '', category: 'posting', description: '', assignee_id: '' }); load(); } }}>Add to queue</Button></div>

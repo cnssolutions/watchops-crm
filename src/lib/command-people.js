@@ -7,7 +7,7 @@ export function effectiveLanes(account) {
 export function commandPeople(users, accounts) {
   return [
     ...users.filter((u) => u.role === 'admin' || u.crm_role || u.data?.crm_role).map((u) => ({ id: u.id, name: u.full_name || (u.role === 'admin' ? 'Admin' : u.email), crm_role: u.role === 'admin' ? 'Admin' : u.crm_role ?? u.data?.crm_role, lanes: [] })),
-    ...accounts.filter((a) => !a.revoked).map((a) => ({ id: 'muse:' + a.id, name: a.display_name || a.username, crm_role: a.role, lanes: effectiveLanes(a) })),
+    ...accounts.filter((a) => !a.revoked).map((a) => ({ id: 'muse:' + a.id, name: a.display_name || a.username, crm_role: a.role, lanes: effectiveLanes(a), activity: { state: a.hq_activity_state && a.hq_activity_state !== 'off_duty' && (!a.session_expires_at || Date.parse(a.session_expires_at) <= Date.now()) ? 'stale' : a.hq_activity_state || null, at: a.hq_activity_at || null, task_id: a.hq_activity_task_id || null } })),
   ];
 }
 export function personName(people, id, fallback = 'Unassigned') {

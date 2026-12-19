@@ -90,6 +90,22 @@
     },
     "created_by": {
       "type": "string"
+    },
+    "hq_activity_state": {
+      "type": "string",
+      "enum": [
+        "available",
+        "working",
+        "reviewing",
+        "blocked",
+        "off_duty"
+      ]
+    },
+    "hq_activity_task_id": {
+      "type": "string"
+    },
+    "hq_activity_at": {
+      "type": "string"
     }
   },
   "required": [

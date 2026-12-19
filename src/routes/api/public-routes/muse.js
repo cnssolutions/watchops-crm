@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import { uploadCommandFile, commandFileLink, fileLinkSchema } from '@/lib/command-files.server';
 import { MAX_COMMAND_FILE } from '@/lib/command-file-validation';
-import { museLogin, museRedeemInvite, requireMuse, museLogout, museCommandData, museSaveTask, musePostMessage, museQueuePost, museTransitionPost, museVaultStatus, museVaultList, museVaultReveal, publicAccount } from '@/lib/muse-auth.server';
+import { museLogin, museRedeemInvite, requireMuse, museLogout, museCommandData, museReportActivity, museSaveTask, musePostMessage, museQueuePost, museTransitionPost, museVaultStatus, museVaultList, museVaultReveal, publicAccount } from '@/lib/muse-auth.server';
 
 // Muse-account API. This is the only anonymous surface: login/redeem check
 // hashed credentials with lockout, everything else needs a session token
@@ -11,6 +11,7 @@ const schemas = {
   login: z.object({ username: z.string().min(1).max(200), password: z.string().min(1).max(200) }),
   redeem: z.object({ username: z.string().min(1).max(200), code: z.string().min(4).max(100), password: z.string().min(10).max(200) }),
   save_task: z.object({ id: z.string().max(64).optional(), title: z.string().trim().min(1).max(200), description: z.string().max(4000).optional(), category: z.enum(['cold_outreach', 'photo_editing', 'video_editing', 'posting', 'general']), status: z.enum(['queue', 'in_progress', 'review', 'approved', 'done', 'blocked']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), assignee_id: z.string().max(64).optional(), assignee_label: z.string().max(200).optional(), file_url: z.string().max(2000).optional(), due_at: z.string().max(40).optional() }),
+  report_activity: z.object({ state: z.enum(['available','working','reviewing','blocked','off_duty']), task_id: z.string().max(64).optional() }).strict().extend({ action: z.literal('report_activity') }),
   post_message: z.object({ body: z.string().trim().min(1).max(4000), kind: z.enum(['chat', 'note']).optional() }),
   queue_post: z.object({ brand_id: z.string().max(64), title: z.string().trim().min(1).max(160), platform: z.enum(['Instagram', 'TikTok', 'YouTube', 'YouTube Shorts', 'Facebook', 'LinkedIn', 'Other']), caption: z.string().max(2200).optional(), scheduled_at: z.string().max(40).optional(), asset_id: z.string().max(64).optional(), owner_id: z.string().max(64).optional() }),
   transition_post: z.object({ id: z.string().max(64), to: z.enum(['draft', 'in_review', 'approved', 'scheduled']) }),
@@ -45,6 +46,7 @@ export const Route = createFileRoute('/api/public-routes/muse')({
             case 'logout': return Response.json(await museLogout(context, account));
             case 'file_link': return Response.json(await commandFileLink(context, fileLinkSchema.parse(body)));
             case 'command': return Response.json(await museCommandData(context, account));
+            case 'report_activity': return Response.json(await museReportActivity(context, account, parse('report_activity')));
             case 'save_task': return Response.json(await museSaveTask(context, account, parse('save_task')));
             case 'post_message': return Response.json(await musePostMessage(context, account, parse('post_message')));
             case 'queue_post': return Response.json(await museQueuePost(context, account, parse('queue_post')));
