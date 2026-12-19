@@ -1,6 +1,7 @@
 export const NAV_ITEMS = [
   { to: "/", label: "Overview" },
   { to: "/command", label: "Command Center" },
+  { to: "/muse-hq", label: "Muse HQ" },
   { to: "/vault", label: "Vault" },
   { to: "/email-ops", label: "Email Ops" },
   { to: "/studio", label: "Content Studio" },

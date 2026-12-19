@@ -25,6 +25,7 @@ import { PLAYBOOKS, TASK_CATEGORIES } from '@/lib/playbooks';
 
 export const Route = createFileRoute('/_authed/command')({
   head: () => ({ meta: [{ title: 'Command Center · Marketing CRM' }] }),
+  validateSearch: (search) => ({ tab: search.tab === 'chat' ? 'chat' : 'queue', assignee: typeof search.assignee === 'string' ? search.assignee.slice(0,64) : '' }),
   component: CommandCenter,
 });
 
@@ -36,9 +37,10 @@ function CommandCenter() {
   const b = useBrand();
   const { staff } = useStaff();
   const { user } = useAuth();
-  const [tab, setTab] = useState('queue');
+  const search = Route.useSearch();
+  const [tab, setTab] = useState(search.tab);
   const [checked, setChecked] = useState({});
-  const [task, setTask] = useState({ title: '', description: '', category: 'posting', priority: 'normal', assignee_id: '', file_url: '', due_at: '' });
+  const [task, setTask] = useState({ title: '', description: '', category: 'posting', priority: 'normal', assignee_id: search.assignee, file_url: '', due_at: '' });
   const [msg, setMsg] = useState({ body: '', kind: 'chat' });
   const [chatFile, setChatFile] = useState(null);
   const [chatUploading, setChatUploading] = useState(false);
@@ -148,3 +150,4 @@ function CommandCenter() {
     </div>
   );
 }
+

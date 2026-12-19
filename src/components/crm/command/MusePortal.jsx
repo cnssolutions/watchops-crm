@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { commandForm, FilePicker, RecordFiles, RecordUpload, PeopleRoles, CommandAssetLibrary } from './CommandFiles';
 import { personName } from '@/lib/command-people';
@@ -10,6 +10,7 @@ import { PLAYBOOKS, TASK_CATEGORIES } from '@/lib/playbooks';
 import { startCommandPolling } from '@/lib/command-refresh';
 import { useCommandUnread } from '@/lib/use-command-unread';
 
+const MuseHQ = lazy(() => import('./MuseHQ'));
 const KEY = 'muse_session_token';
 async function api(action, body = {}, token, signal) {
   const res = await fetch('/api/public-routes/muse', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify({ action, ...body }) });
@@ -28,6 +29,7 @@ export default function MusePortal() {
   const formRef = useRef(null);
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('queue');
+  const [hqStale, setHqStale] = useState(false);
   const [task, setTask] = useState({ title: '', category: 'posting', description: '', assignee_id: '' });
   const [msg, setMsg] = useState('');
   const [chatFile, setChatFile] = useState(null);
@@ -58,8 +60,9 @@ export default function MusePortal() {
     const polling = startCommandPolling({
       document,
       fetchData: (signal) => api('command', {}, token, signal),
-      onData: (d) => { loaded = true; notified = false; setData(d); },
+      onData: (d) => { loaded = true; notified = false; setHqStale(false); setData(d); },
       onError: (e) => {
+        setHqStale(true);
         if (e.status === 401 || /Session expired|Log in/.test(e.message)) {
           polling.stop();
           localStorage.removeItem(KEY);
@@ -147,7 +150,9 @@ export default function MusePortal() {
   return (
     <div className='mx-auto max-w-6xl p-4 md:p-8'>
       <div className='flex flex-wrap items-center gap-3'><div><h1 className='text-3xl font-bold'>Command Center</h1><p className='text-sm text-muted-foreground'>{a.display_name} · {a.username}</p></div><Badge>{a.role}</Badge>{(a.lanes ?? []).map((l) => <Badge key={l} variant='outline'>{l}</Badge>)}<Button className='ml-auto' variant='outline' onClick={async () => { poller.current?.stop(); await run(() => api('logout', {}, token)); localStorage.removeItem(KEY); setToken(null); setData(null); }}>Log out</Button></div>
-      <div className='mt-4 flex flex-wrap gap-2'>{[['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
+      <div className='mt-4 flex flex-wrap gap-2'>{[['hq', 'Muse HQ'], ['queue', 'Task queue'], ['posting', 'Posting pipeline'], ['chat', 'Chat / notes'], ['playbooks', 'Playbooks & roles'], ['vault', 'Vault']].map(([k, l]) => <Button key={k} size='sm' variant={tab === k ? 'default' : 'outline'} onClick={() => setTab(k)}>{l}{k === 'chat' && unread > 0 && <Badge aria-label={unread + ' new messages'} variant='destructive' className='ml-1'>{unread} new</Badge>}</Button>)}</div>
+
+      {tab === 'hq' && <div className='mt-4'><Suspense fallback={<p className='text-sm text-muted-foreground'>Loading headquarters…</p>}><MuseHQ data={data} isStale={hqStale} onOpenQueue={(id) => { setTask(t => t.title || t.description ? t : {...t, assignee_id:id}); setTab('queue'); }} onOpenChat={() => setTab('chat')} /></Suspense></div>}
 
       {tab === 'queue' && <div className='mt-4 space-y-4'>
         <div className='rounded-2xl border bg-white p-5 space-y-3'><h3 className='font-semibold'>New task</h3><div className='flex flex-wrap gap-2'><Input placeholder='Task title' value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} className='max-w-md' /><select className='h-10 rounded-md border bg-white px-2 text-sm' value={task.category} onChange={(e) => setTask({ ...task, category: e.target.value })}>{TASK_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><select aria-label='Assign to' className='h-10 rounded-md border bg-white px-2 text-sm' value={task.assignee_id} onChange={(e) => setTask({ ...task, assignee_id: e.target.value })}><option value=''>Assign to…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} - {p.crm_role}</option>)}</select></div><Textarea placeholder='Brief / handoff notes' value={task.description} onChange={(e) => setTask({ ...task, description: e.target.value })} /><Button disabled={!task.title.trim()} onClick={async () => { if (await run(() => api('save_task', task, token), 'Task queued.')) { setTask({ title: '', category: 'posting', description: '', assignee_id: '' }); load(); } }}>Add to queue</Button></div>
@@ -190,3 +195,4 @@ export default function MusePortal() {
     </div>
   );
 }
+
