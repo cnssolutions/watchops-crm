@@ -172,6 +172,38 @@
     },
     "editing_notes": {
       "type": "string"
+    },
+    "shot_list": {
+      "type": "array",
+      "description": "Reel production plan: shots in order",
+      "items": {
+        "type": "object",
+        "properties": {
+          "shot": {
+            "type": "number"
+          },
+          "visual": {
+            "type": "string"
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "on_screen_text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "on_screen_captions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Text overlays in order"
+    },
+    "canva_cover_brief": {
+      "type": "string",
+      "description": "Brief for the Canva cover graphic"
     }
   },
   "required": [
