@@ -19,7 +19,8 @@
       "type": "string",
       "enum": [
         "general",
-        "positive_reply"
+        "positive_reply",
+        "email_draft"
       ],
       "default": "general"
     },
@@ -47,6 +48,44 @@
       "type": "string"
     },
     "linked_record": {
+      "type": "string"
+    },
+    "campaign_id": {
+      "type": "string"
+    },
+    "sequence_step": {
+      "type": "number"
+    },
+    "output_subject": {
+      "type": "string"
+    },
+    "output_body": {
+      "type": "string"
+    },
+    "output_notes": {
+      "type": "string",
+      "description": "Facts Muse used and facts still needed"
+    },
+    "review_status": {
+      "type": "string",
+      "enum": [
+        "none",
+        "drafted",
+        "edited",
+        "approved"
+      ],
+      "default": "none"
+    },
+    "playbook_status": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "draft",
+        "none"
+      ],
+      "default": "none"
+    },
+    "drafted_at": {
       "type": "string"
     }
   },
